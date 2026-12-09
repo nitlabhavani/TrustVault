@@ -17,7 +17,7 @@ MIN_PW = 10
 def overview(request: Request, auth=Depends(optional_auth), db=Depends(get_db)):
     if auth is None:
         return page(request, "landing.html", landing=True)
-    close_expired_grants()
+    close_expired_grants(user_id=auth.user.id, owner_id=auth.user.id)
     s = stats.overview(db, auth.user)
     alerts = notifications.list_for_user(db, auth.user.id, unread_only=True, limit=5)
     return page(request, "overview.html", auth, s=s, alerts=alerts)
@@ -25,7 +25,7 @@ def overview(request: Request, auth=Depends(optional_auth), db=Depends(get_db)):
 
 @router.get("/shared")
 def shared_with_me(request: Request, auth=Depends(current_auth), db=Depends(get_db)):
-    close_expired_grants()
+    close_expired_grants(user_id=auth.user.id)
     rows = db.execute(
         select(Document, Grant, User.email).join(Grant, Grant.document_id == Document.id)
         .join(User, User.id == Document.owner_id)
@@ -37,7 +37,7 @@ def shared_with_me(request: Request, auth=Depends(current_auth), db=Depends(get_
 # ---------- Access Control Center ----------
 @router.get("/access")
 def access_overview(request: Request, auth=Depends(current_auth), db=Depends(get_db)):
-    close_expired_grants()
+    close_expired_grants(owner_id=auth.user.id)
     uid = auth.user.id
     docs = db.execute(
         select(Document, func.count(Grant.id).filter(active_clause()).label("active"),

@@ -3,7 +3,7 @@ import mimetypes
 import os
 import re
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlparse
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -423,6 +423,7 @@ def _serve_verified(db, user, doc, action, media_type, disposition):
     doc_filename = doc.filename
     doc_owner_id = doc.owner_id
     raw_bytes = bytes(doc.content)
+    headers = _content_headers(doc, disposition)
     is_recipient_download = action == "download" and user.id != doc_owner_id
 
     if is_recipient_download and db.get_bind().dialect.name == "sqlite":
@@ -479,7 +480,7 @@ def _serve_verified(db, user, doc, action, media_type, disposition):
             severity="info", document_id=doc_id_val,
         )
     db.commit()
-    return Response(raw_bytes, media_type=media_type, headers=_content_headers(doc, disposition))
+    return Response(raw_bytes, media_type=media_type, headers=headers)
 
 
 @app.post("/documents/{doc_id}/verify")
@@ -549,7 +550,9 @@ def _parse_expiry(expires_in_hours: str, expires_at_str: str, t: datetime) -> da
     if d_raw:
         try:
             if "T" in d_raw or " " in d_raw:
-                parsed = datetime.fromisoformat(d_raw.replace("Z", ""))
+                parsed = datetime.fromisoformat(d_raw)
+                if parsed.tzinfo is not None:
+                    parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
             else:
                 parsed = datetime.strptime(d_raw, "%Y-%m-%d").replace(hour=23, minute=59, second=59)
         except ValueError:

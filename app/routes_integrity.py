@@ -24,14 +24,15 @@ def _center(request, db, auth, status=200, **extra):
 def document_integrity_center(request: Request, doc: str = "", result: str = "",
                               auth=Depends(current_auth), db=Depends(get_db)):
     """Dedicated Document Integrity Verification Center for authorized users."""
-    close_expired_grants()
     u = auth.user
     if u.role == "admin":
+        close_expired_grants()
         docs = list(db.scalars(
             select(Document).where(Document.deleted_at.is_(None)).order_by(Document.created_at.desc())
         ))
         history = integrity.verification_history(db, doc_id=doc or None, user=u, full=True, limit=100)
     else:
+        close_expired_grants(user_id=u.id, owner_id=u.id)
         owned = list(db.scalars(
             select(Document).where(Document.owner_id == u.id, Document.deleted_at.is_(None))
             .order_by(Document.created_at.desc())
@@ -48,12 +49,10 @@ def document_integrity_center(request: Request, doc: str = "", result: str = "",
                 seen_ids.add(d.id)
                 docs.append(d)
         owned_ids = {d.id for d in owned}
-        all_h = integrity.verification_history(db, doc_id=doc or None, user=u, full=True, limit=100)
-        allowed_ids = {d.id for d in docs}
-        history = [
-            h for h in all_h
-            if h["document_id"] in allowed_ids and (h["document_id"] in owned_ids or h["verified_by_email"] == u.email)
-        ]
+        shared_ids = {d.id for d in shared if d.id not in owned_ids}
+        history = integrity.verification_history(
+            db, doc_id=doc or None, user=u, owned_ids=owned_ids, shared_ids=shared_ids, limit=100
+        )
     return page(request, "doc_integrity.html", auth, docs=docs, history=history,
                 selected_doc=doc, flash_result=result)
 

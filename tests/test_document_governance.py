@@ -198,3 +198,115 @@ def test_migration_v6_preserves_existing_data_and_audit_chain(tmp_path):
     with Session(e) as db:
         v = audit.verify(db)
         assert v["ok"] is True and v["checked"] == 1
+
+
+# ================= 4. Security Audit Remediation Regression Tests =================
+def test_recipient_download_does_not_query_after_commit(alice, bob):
+    from sqlalchemy import event as sa_event
+    doc = alice.upload(name="no-post-commit-select.pdf")
+    assert alice.c.post(f"/documents/{doc}/share", data={
+        "csrf": alice.csrf(), "email": bob.email, "level": "download", "max_downloads": "2",
+    }).status_code == 303
+
+    queries_after_commit = []
+    committed = {"flag": False}
+    from sqlalchemy.orm import Session as SASession
+    orig_commit = SASession.commit
+
+    def spy_commit(self):
+        orig_commit(self)
+        committed["flag"] = True
+
+    def before_exec(conn, clause, *_a):
+        if committed["flag"]:
+            queries_after_commit.append(str(clause))
+
+    sa_event.listen(engine, "before_cursor_execute", before_exec)
+    orig = SASession.commit
+    SASession.commit = spy_commit
+    try:
+        r = bob.c.get(f"/documents/{doc}/download")
+        assert r.status_code == 200
+        assert "no-post-commit-select.pdf" in r.headers["content-disposition"]
+    finally:
+        SASession.commit = orig
+        sa_event.remove(engine, "before_cursor_execute", before_exec)
+    assert not any("FROM documents" in q for q in queries_after_commit), queries_after_commit
+
+
+def test_integrity_history_sql_filter_not_starved_by_other_users(alice, bob):
+    a_doc = alice.upload(name="alice-early.pdf")
+    assert alice.c.post(f"/documents/{a_doc}/verify", data={"csrf": alice.csrf()}).status_code == 303
+
+    b_doc = bob.upload(name="bob-spam.pdf")
+    b_csrf = bob.csrf()
+    for _ in range(105):
+        assert bob.c.post(f"/documents/{b_doc}/verify", data={"csrf": b_csrf}).status_code == 303
+
+    alice_center = alice.c.get("/integrity").text
+    assert "alice-early.pdf" in alice_center
+    assert "bob-spam.pdf" not in alice_center
+
+    # Grant bob view on alice's doc; bob verifies once and sees only his own run, never alice's
+    alice.share(a_doc, bob.email, "view")
+    assert bob.c.post(f"/documents/{a_doc}/verify", data={"csrf": bob.csrf()}).status_code == 303
+    bob_doc_hist = bob.c.get("/integrity", params={"doc": a_doc}).text
+    assert bob.email in bob_doc_hist and alice.email not in bob_doc_hist
+
+
+def test_share_expiry_normalizes_timezones_and_rejects_past_offsets(alice, bob):
+    from datetime import timezone
+    doc = alice.upload(name="tz.pdf")
+    t_utc = now()
+
+    # Future UTC Z, +05:30, -04:00, and naive datetime-local all succeed and normalize to UTC
+    cases = [
+        ((t_utc + timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ"), 3 * 3600),
+        ((t_utc + timedelta(hours=9)).strftime("%Y-%m-%dT%H:%M+05:30"), 3.5 * 3600),
+        ((t_utc - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M-04:00"), 3 * 3600),
+        ((t_utc + timedelta(hours=5)).strftime("%Y-%m-%dT%H:%M"), 5 * 3600),
+    ]
+    for exp_str, expected_delta_s in cases:
+        r = alice.c.post(f"/documents/{doc}/share", data={
+            "csrf": alice.csrf(), "email": bob.email, "level": "view", "expires_at": exp_str,
+        })
+        assert r.status_code == 303, exp_str
+        with engine.connect() as conn:
+            stored = conn.execute(text(
+                "SELECT expires_at FROM grants WHERE document_id=:d AND revoked_at IS NULL"
+            ), {"d": doc}).scalar()
+        if isinstance(stored, str):
+            from datetime import datetime as _dt
+            stored = _dt.fromisoformat(stored)
+        assert abs((stored - t_utc).total_seconds() - expected_delta_s) < 120, (exp_str, stored)
+
+    # Past when converted from +05:30 (wall-clock +2h looks future, but UTC is -3.5h!) -> 400, not 500
+    tricky_past = (t_utc + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M+05:30")
+    for bad in (tricky_past, "2026-13-45T00:00", "not-a-date", (t_utc - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%MZ")):
+        r = alice.c.post(f"/documents/{doc}/share", data={
+            "csrf": alice.csrf(), "email": bob.email, "level": "view", "expires_at": bad,
+        })
+        assert r.status_code == 400, bad
+
+
+def test_scoped_expiry_cleanup_avoids_cross_tenant_touch(alice, bob):
+    carol = make_user("carol-scope")
+    doc = alice.upload(name="scoped-exp.pdf")
+    assert alice.c.post(f"/documents/{doc}/share", data={
+        "csrf": alice.csrf(), "email": bob.email, "level": "view", "expires_in_hours": "1",
+    }).status_code == 303
+
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE grants SET expires_at=:t WHERE document_id=:d"),
+                     {"t": now() - timedelta(minutes=5), "d": doc})
+
+    # Unrelated Carol visiting /, /shared, /access, /integrity must not touch Alice/Bob's grant
+    for path in ("/", "/shared", "/access", "/integrity"):
+        assert carol.c.get(path).status_code == 200
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT revoked_at FROM grants WHERE document_id=:d"), {"d": doc}).scalar() is None
+
+    # Bob's own access request denies immediately (404) and closes the grant once
+    assert bob.c.get(f"/documents/{doc}").status_code == 404
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT ended_reason FROM grants WHERE document_id=:d"), {"d": doc}).scalar() == "expired"

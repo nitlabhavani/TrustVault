@@ -33,8 +33,8 @@ def active_grant(db, doc_id, user_id):
     return db.scalar(select(Grant).where(Grant.document_id == doc_id, Grant.user_id == user_id, active_clause()))
 
 
-def close_expired_grants(doc_id: str | None = None) -> int:
-    """Atomically close time-expired grants once, recording audit events and notifying owner & recipient."""
+def close_expired_grants(doc_id: str | None = None, user_id: str | None = None, owner_id: str | None = None) -> int:
+    """Atomically close time-expired grants within the requested scope, logging and notifying once per grant."""
     t = now()
     with SessionLocal() as s:
         q = select(Grant).where(
@@ -44,6 +44,14 @@ def close_expired_grants(doc_id: str | None = None) -> int:
         )
         if doc_id is not None:
             q = q.where(Grant.document_id == doc_id)
+        scope_filters = []
+        if user_id is not None:
+            scope_filters.append(Grant.user_id == user_id)
+        if owner_id is not None:
+            owned_subq = select(Document.id).where(Document.owner_id == owner_id)
+            scope_filters.append(Grant.document_id.in_(owned_subq))
+        if scope_filters:
+            q = q.where(or_(*scope_filters))
         candidates = list(s.scalars(q))
         if not candidates:
             return 0

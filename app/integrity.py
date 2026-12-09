@@ -15,7 +15,7 @@ import hmac
 import os
 import re
 from datetime import datetime, timezone
-from sqlalchemy import select, text
+from sqlalchemy import and_, or_, select, text
 from . import audit, limits, notifications
 from .models import Document, IntegrityVerification, User, now
 
@@ -81,8 +81,9 @@ def verify_and_record(db, doc, user) -> IntegrityVerification:
     return row
 
 
-def verification_history(db, *, doc_id: str | None = None, user=None, full: bool = False, limit: int = 100):
-    """Fetch verification history rows with user emails and document names, scoped by permission."""
+def verification_history(db, *, doc_id: str | None = None, user=None, full: bool = False,
+                         owned_ids=None, shared_ids=None, limit: int = 100):
+    """Fetch verification history rows with user emails and document names, filtered in SQL before LIMIT."""
     q = (
         select(IntegrityVerification, User.email, Document.filename)
         .join(User, User.id == IntegrityVerification.verified_by)
@@ -91,7 +92,17 @@ def verification_history(db, *, doc_id: str | None = None, user=None, full: bool
     )
     if doc_id is not None:
         q = q.where(IntegrityVerification.document_id == doc_id)
-    if not full and user is not None:
+    if owned_ids is not None or shared_ids is not None:
+        clauses = []
+        if owned_ids:
+            clauses.append(IntegrityVerification.document_id.in_(owned_ids))
+        if shared_ids and user is not None:
+            clauses.append(and_(IntegrityVerification.document_id.in_(shared_ids),
+                                IntegrityVerification.verified_by == user.id))
+        if not clauses:
+            return []
+        q = q.where(or_(*clauses))
+    elif not full and user is not None:
         q = q.where(IntegrityVerification.verified_by == user.id)
     rows = db.execute(q.order_by(IntegrityVerification.id.desc()).limit(limit)).all()
     return [
