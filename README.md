@@ -259,6 +259,8 @@ workers racing. If `MIGRATION_DATABASE_URL` is set, that connection runs them in
 | 2 | Append-only triggers on `audit_log` |
 | 3 | `audit_head` (seeded from the last real entry), `rate_limits`, session `created_at`/`last_seen` |
 | 4 | Document fingerprint columns (existing documents are backfilled by hashing their stored bytes), grant history and expiry columns, `audit_checkpoints` and its triggers, extra indexes |
+| 5 | 2FA (`otp_challenges`, `recovery_codes`), `login_events`, malware scan/quarantine columns on `documents`, `notifications` |
+| 6 | Smart expiring download limits (`grants.max_downloads`, `grants.download_count`), `integrity_verifications` history table |
 
 All migrations are additive: nothing is dropped or rewritten, and existing records are kept. To add one, append a new
 `(version, [statements])` entry to `_versions()` in `migrations/runner.py`; a statement may be SQL or a Python

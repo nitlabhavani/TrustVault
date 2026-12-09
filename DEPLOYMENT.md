@@ -50,7 +50,7 @@ This guide covers manual deployment of TrustVault using **Render** (Python Web S
      ```
      `GET /healthz` checks PostgreSQL connectivity (`SELECT 1`) and returns HTTP `200` (`{"status":"ok"}`) when healthy or `503` (`{"status":"unavailable"}`) when the database is unreachable, without exposing connection details.
 
-*(Alternatively, `render.yaml` is included at the repository root if you choose to deploy via Render Blueprints.)*
+*(Alternatively, `render.yaml` is included at the repository root if you choose to deploy via Render Blueprints; it places both the web service and the `basic-256mb` PostgreSQL database in the same `oregon` region.)*
 
 ---
 
@@ -86,6 +86,11 @@ In the Render Web Service **Environment** tab, configure the following variables
 | `INTEGRITY_FAIL_LIMIT` | Optional integer override (default `5` per hour per document). |
 | `USER_SEARCH_LIMIT` | Optional integer override (default `20` per hour). |
 | `PASSWORD_CHANGE_LIMIT` | Optional integer override (default `10` per hour). |
+| `OTP_VERIFY_LIMIT` | Optional integer override (default `10` per 10 min). |
+| `OTP_RESEND_LIMIT` | Optional integer override (default `5` per 10 min). |
+| `CLAMAV_ENABLED` | Optional boolean (`false` by default). Set `true` only when a `clamd` daemon is running. |
+| `CLAMAV_HOST`, `CLAMAV_PORT`, `CLAMAV_SOCKET`, `CLAMAV_TIMEOUT` | Optional `clamd` connection settings (defaults: `127.0.0.1`, `3310`, empty socket, `10`s). |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_USE_TLS` | Optional outbound STARTTLS SMTP settings for Email 2FA (`587`, `no-reply@trustvault.local`, `true`). |
 
 ---
 
@@ -93,9 +98,15 @@ In the Render Web Service **Environment** tab, configure the following variables
 
 TrustVault runs migrations automatically on startup inside FastAPI's `lifespan` (`app/main.py::init_db` -> `migrations/runner.py::run`):
 
-- Applies versions `1` through `4` inside a transaction and records them in `schema_migrations`.
+- Applies versions `1` through `6` inside a transaction and records them in `schema_migrations`:
+  - `v1`: `users`, `sessions`, `documents`, `grants` (`grants_one_active` partial unique index), `audit_log`
+  - `v2`: Append-only PostgreSQL triggers (`audit_no_update_delete`, `audit_no_truncate`) on `audit_log`
+  - `v3`: `audit_head`, `rate_limits`, `sessions.created_at`/`last_seen`
+  - `v4`: Document SHA-256 fingerprint columns & backfill, grant history/expiry columns, `audit_checkpoints` + triggers, indexes (`grants_user_idx`, `documents_owner_idx`, `audit_action_doc_idx`)
+  - `v5`: 2FA (`users.two_factor_enabled`, `otp_challenges`, `recovery_codes`), login monitoring (`users.last_login_*`, `login_events`), malware scan/quarantine columns on `documents`, and `notifications`
+  - `v6`: Smart expiring download limits (`grants.max_downloads`, `grants.download_count`) and `integrity_verifications` (`integrity_verif_doc_idx`)
 - Uses `SELECT pg_advisory_xact_lock(727273)` on PostgreSQL so concurrent startups cannot race.
-- Safe and idempotent across restarts and redeployments.
+- Safe, additive, and idempotent across restarts and redeployments.
 
 No separate manual migration command is required for initial deployment.
 
@@ -108,7 +119,7 @@ TrustVault enforces tamper-evidence at multiple layers:
 1. **Application + triggers (always active after first boot):**
    Migrations `v2` and `v4` create `audit_log_immutable()` and `BEFORE UPDATE OR DELETE` / `BEFORE TRUNCATE` triggers on `audit_log` and `audit_checkpoints`, plus single-row lock serialization via `audit_head` and SHA-256 hash chaining.
 2. **Restricted runtime role (`scripts/db_roles.sql`, optional):**
-   Removes `UPDATE`, `DELETE`, `TRUNCATE`, and DDL privileges on `audit_log` and `audit_checkpoints` from the runtime app role (`trustvault_app`).
+   Removes `UPDATE`, `DELETE`, `TRUNCATE`, and DDL privileges on `audit_log` and `audit_checkpoints` from the runtime app role (`trustvault_app`), while granting `SELECT, INSERT, UPDATE, DELETE` on all runtime tables (`users`, `sessions`, `documents`, `grants`, `rate_limits`, `otp_challenges`, `recovery_codes`, `login_events`, `notifications`, `integrity_verifications`).
 
 ### Important Render PostgreSQL Limitation
 
@@ -181,10 +192,11 @@ After the Render deploy finishes:
   export CLAMAV_HOST=127.0.0.1
   export CLAMAV_PORT=3310
   ```
-- **Production (Render):** Render's Python runtime does not run `clamd` inside the same web container. To enable malware scanning in production, deploy a separate private ClamAV Docker service (for example from `clamav/clamav:stable` exposing TCP `3310` on Render's private network) and set `CLAMAV_ENABLED=true`, `CLAMAV_HOST=<private-service-host>`, `CLAMAV_PORT=3310`, `CLAMAV_TIMEOUT=15`.
+- **Production (Render):** Render's Python runtime does not run `clamd` inside the same web container. To enable malware scanning in production, deploy a separate private ClamAV Docker service (for example from `clamav/clamav:stable` exposing TCP `3310` on Render's private network) and set `CLAMAV_ENABLED=true`, `CLAMAV_HOST=<private-service-host>`, `CLAMAV_PORT=3310`, `CLAMAV_TIMEOUT=15` (or `CLAMAV_SOCKET` when using a local Unix socket).
 - **Fail-closed guarantee:** When `CLAMAV_ENABLED=true`, uploads are blocked from preview/download unless `scan_status` reaches `CLEAN`. If `clamd` is unreachable, uploads are marked `FAILED` and blocked until scanned cleanly. When `CLAMAV_ENABLED=false`, TrustVault reports `Scanner off` rather than claiming files were scanned.
 
 ### Email 2FA (SMTP)
-- Set `SMTP_HOST`, `SMTP_PORT` (typically `587`), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, and `SMTP_USE_TLS=true` in Render's **Environment** tab before users enable Email OTP 2FA in production.
-- In `ENV=development`/`test` with `SMTP_HOST` unset, OTP codes are stored in the in-memory `DEV_OUTBOX` (never written to application logs).
+- Set `SMTP_HOST`, `SMTP_PORT` (`587` recommended), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, and `SMTP_USE_TLS=true` in Render's **Environment** tab before users enable Email OTP 2FA in production.
+- `app/mailer.py` connects using `smtplib.SMTP` with `STARTTLS` (`SMTP_USE_TLS=true`); implicit SMTPS (port `465`) is not supported.
+- In `ENV=development`/`test` with `SMTP_HOST` unset, OTP codes are stored in the in-memory `DEV_OUTBOX` (never written to application logs). In production (`ENV` unset), Email 2FA refuses setup/sending with HTTP `503` if `SMTP_HOST` is unset.
 

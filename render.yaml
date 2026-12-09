@@ -1,16 +1,19 @@
 # Render Blueprint for TrustVault (optional if deploying manually via the Render Dashboard).
-# Secrets are marked sync: false so they are entered manually in Render and never stored in Git.
+# Python 3.12 is pinned via .python-version. Secrets are marked sync: false so they are entered
+# manually in Render and never stored in Git. Optional SMTP_*, CLAMAV_*, and *_LIMIT variables
+# can also be added in the service's Environment tab (see DEPLOYMENT.md).
 databases:
   - name: trustvault-db
-    # Note: Render Free PostgreSQL databases expire after 30 days.
-    # For persistent document storage in production, upgrade to a paid plan (e.g. basic-256mb+).
-    plan: free
+    # Persistent paid PostgreSQL plan (Render Free databases expire after 30 days).
+    plan: basic-256mb
+    region: oregon
 
 services:
   - type: web
     name: trustvault
     runtime: python
-    plan: free
+    plan: starter
+    region: oregon
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
     healthCheckPath: /healthz
@@ -19,6 +22,8 @@ services:
         fromDatabase:
           name: trustvault-db
           property: connectionString
+      - key: CLAMAV_ENABLED
+        value: "false"
       - key: AUDIT_HMAC_KEY
         sync: false
       - key: ADMIN_EMAIL
