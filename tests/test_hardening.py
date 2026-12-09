@@ -1,5 +1,6 @@
 """Phase 3 hardening + the evaluator walkthrough. Each test names the audit finding it closes."""
 import hashlib
+import os
 import re
 import subprocess
 import sys
@@ -79,8 +80,10 @@ def test_removing_a_middle_entry_is_detected(alice, admin):
 # ---- Finding 9: assert replaced ----
 def test_unknown_audit_action_is_rejected_even_with_python_O():
     code = "from app import audit\ntry:\n    audit.record(None, None, 'bogus')\nexcept ValueError:\n    print('REJECTED')"
-    out = subprocess.run([sys.executable, "-O", "-c", code], cwd=ROOT, capture_output=True, text=True,
-                         env={"DATABASE_URL": "sqlite:///:memory:", "PATH": ""})
+    env = {"DATABASE_URL": "sqlite:///:memory:", "PATH": ""}
+    if "SYSTEMROOT" in os.environ:
+        env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]  # needed on Windows for asyncio/_overlapped
+    out = subprocess.run([sys.executable, "-O", "-c", code], cwd=ROOT, capture_output=True, text=True, env=env)
     assert "REJECTED" in out.stdout, out.stderr
 
 

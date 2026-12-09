@@ -253,10 +253,18 @@ def test_clamav_clean_infected_quarantine_and_fail_closed(alice, bob, mallory, m
         assert mallory.c.get(f"/documents/{bad_doc}/download").status_code == 404  # G1 preserved!
         assert alice.c.post(f"/documents/{bad_doc}/rescan", data={"csrf": alice.csrf()}).status_code == 409
 
-        # 3) PENDING state blocks serving
+        # 3) PENDING state blocks both preview and download
         with engine.begin() as conn:
             conn.execute(text("UPDATE documents SET scan_status='PENDING' WHERE id=:d"), {"d": clean_doc})
         assert alice.c.get(f"/documents/{clean_doc}/download").status_code == 409
+        assert alice.c.get(f"/documents/{clean_doc}/preview").status_code == 409
+
+        # 4) Existing UNSCANNED doc is blocked once CLAMAV_ENABLED=true until rescanned to CLEAN
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE documents SET scan_status='UNSCANNED' WHERE id=:d"), {"d": clean_doc})
+        assert alice.c.get(f"/documents/{clean_doc}/download").status_code == 409
+        assert alice.c.post(f"/documents/{clean_doc}/rescan", data={"csrf": alice.csrf()}).status_code == 303
+        assert alice.c.get(f"/documents/{clean_doc}/download").status_code == 200
     finally:
         stop.set()
         srv.close()
@@ -323,7 +331,19 @@ def test_notifications_events_read_state_user_isolation_and_websocket(alice, bob
         assert msg["type"] == "snapshot" and msg["unread_count"] == 0
 
 
-# ================= 5. Additive Migration v4 -> v5 =================
+# ================= 5. Additive Migration v4 -> v5 & Production SMTP Guard =================
+def test_production_2fa_requires_smtp_and_disables_dev_outbox(alice, monkeypatch):
+    monkeypatch.setenv("ENV", "production")
+    monkeypatch.delenv("SMTP_HOST", raising=False)
+    mailer.DEV_OUTBOX.clear()
+    with pytest.raises(mailer.MailDeliveryError):
+        mailer.send_otp(alice.email, "123456", purpose="login")
+    assert len(mailer.DEV_OUTBOX) == 0
+    r = alice.c.post("/profile/2fa/start", data={"csrf": alice.csrf(), "current_password": alice.pw})
+    assert r.status_code == 503 and "Email delivery is not configured" in r.text
+    assert len(mailer.DEV_OUTBOX) == 0
+
+
 def test_migration_v5_preserves_existing_data_and_audit_chain(tmp_path):
     import sqlalchemy as sa
     from migrations import runner
@@ -332,15 +352,24 @@ def test_migration_v5_preserves_existing_data_and_audit_chain(tmp_path):
     runner.run(e, upto=4)
     with e.begin() as conn:
         conn.execute(text("INSERT INTO users VALUES ('u1','o@x.io','h','user',0,NULL,'2026-01-01')"))
+        conn.execute(text("INSERT INTO users VALUES ('u2','r@x.io','h','user',0,NULL,'2026-01-01')"))
         conn.execute(text(
             "INSERT INTO documents (id,owner_id,filename,mime,size,content,created_at,sha256,integrity_status) "
             "VALUES ('d1','u1','a.pdf','application/pdf',5,:b,'2026-01-01','abc','ok')"
         ), {"b": b"hello"})
+        conn.execute(text(
+            "INSERT INTO grants (id,document_id,user_id,level,created_at) VALUES ('g1','d1','u2','view','2026-01-01')"
+        ))
+    with Session(e) as db:
+        audit.record(db, "u1", "upload", "d1", detail="a.pdf (5 bytes)")
+        db.commit()
     runner.run(e)
     runner.run(e)  # idempotent
     with e.connect() as conn:
         assert conn.execute(text("SELECT two_factor_enabled FROM users WHERE id='u1'")).scalar() == 0
         assert conn.execute(text("SELECT scan_status, quarantined FROM documents WHERE id='d1'")).one() == ("UNSCANNED", 0)
+        assert conn.execute(text("SELECT level FROM grants WHERE id='g1'")).scalar() == "view"
         assert conn.execute(text("SELECT MAX(version) FROM schema_migrations")).scalar() == 5
     with Session(e) as db:
-        assert audit.verify(db)["ok"] is True
+        v = audit.verify(db)
+        assert v["ok"] is True and v["checked"] == 1
