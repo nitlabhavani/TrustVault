@@ -427,7 +427,7 @@ and anything a person can do with a document they were legitimately allowed to s
   version 4 backfills fingerprints from stored bytes.
 - **Code:** `migrations/runner.py`.
 - **Tests:** `test_migration_v3_seeds_head_from_existing_log`, `test_migration_v4_backfills_fingerprints_without_losing_data`,
-  `test_postgres_upgrade_from_phase3_backfills_bytea_fingerprints`.
+  `test_postgres_upgrade_from_v3_backfills_bytea_fingerprints`.
 - **Remaining:** No downgrade path. Migrations run at application start, so a failing migration blocks start-up.
   Upgrades from a version-1 database holding data were not separately tested.
 
@@ -445,6 +445,6 @@ and anything a person can do with a document they were legitimately allowed to s
   holds placeholders only.
 - **Code:** `.gitignore`, `.env.example`, `app/config.py`.
 - **Tests:** None automated. A scan of the working tree for key and password patterns is recorded in `PROMPTS.md`
-  (Phase 7) and should be repeated against the full Git history before the repository is made public.
+  (initial security review) and should be repeated against the full Git history before the repository is made public.
 - **Remaining:** `tests/conftest.py` contains test-only credentials and a test-only signing key. They are fixtures, not
   deployed secrets, but a scanner will flag them.

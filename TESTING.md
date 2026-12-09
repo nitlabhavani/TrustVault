@@ -29,7 +29,9 @@ The Postgres server used here is an embedded PostgreSQL 16 over a unix socket, *
 | `test_hardening.py` | concurrency, rate limits, body limits, session lifecycle, CSRF on login, config fail-closed, evaluator walkthrough |
 | `test_integrity.py` | fingerprints, access passport, grant history and expiry, checkpoints and receipts, restricted DB role, upgrade path |
 | `test_ui.py` | pages render real numbers, strict CSP everywhere, settings and password change, access-control search |
-| `test_phase6.py` | CSRF on every POST, mass assignment, upload abuse, injection, fixation, failed-transaction behaviour, DB constraints, NUL bytes |
+| `test_security_controls.py` | CSRF on every POST, mass assignment, upload abuse, injection, fixation, failed-transaction behaviour, DB constraints, NUL bytes |
+| `test_advanced_security.py` | Email 2FA + recovery codes, login threat monitoring, ClamAV scanning, security notifications + WebSocket auth, v5 migration |
+| `test_document_governance.py` | Document Integrity Verification Center, smart expiring access (`expires_at`, `max_downloads`), concurrent download limit race checks, v6 migration |
 
 ## Traceability to the test list in the brief
 | Required | Tests |

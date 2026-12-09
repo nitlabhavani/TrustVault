@@ -10,7 +10,7 @@ DO $$ BEGIN
 END $$;
 
 GRANT USAGE ON SCHEMA public TO trustvault_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON users, sessions, documents, grants, rate_limits, otp_challenges, recovery_codes, login_events, notifications TO trustvault_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON users, sessions, documents, grants, rate_limits, otp_challenges, recovery_codes, login_events, notifications, integrity_verifications TO trustvault_app;
 GRANT SELECT, INSERT ON audit_log, audit_checkpoints TO trustvault_app;
 GRANT SELECT, UPDATE ON audit_head TO trustvault_app;
 GRANT SELECT ON schema_migrations TO trustvault_app;

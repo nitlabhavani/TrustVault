@@ -15,8 +15,9 @@ import hmac
 import os
 import re
 from datetime import datetime, timezone
-from sqlalchemy import text
-from . import audit
+from sqlalchemy import select, text
+from . import audit, limits, notifications
+from .models import Document, IntegrityVerification, User, now
 
 
 class ChainBroken(Exception):
@@ -31,6 +32,82 @@ def check_document(doc):
     """Recompute the fingerprint of the stored bytes. A missing stored fingerprint counts as a failure."""
     actual = fingerprint(bytes(doc.content))
     return bool(doc.sha256) and hmac.compare_digest(actual, doc.sha256), actual
+
+
+def verify_and_record(db, doc, user) -> IntegrityVerification:
+    """Recompute SHA-256 from stored document bytes without modifying the document,
+    record a verification history row + audit event, and notify the owner on failure."""
+    t = now()
+    expected = doc.sha256
+    try:
+        raw = doc.content
+        if raw is None or len(raw) == 0:
+            raise ValueError("stored content missing or empty")
+        data = bytes(raw)
+    except Exception:
+        result, actual, detail = "VERIFICATION FAILED", None, "Document content could not be read for verification"
+    else:
+        actual = fingerprint(data)
+        if not expected:
+            result, detail = "VERIFICATION FAILED", "Original SHA-256 fingerprint is missing"
+        elif hmac.compare_digest(actual, expected):
+            result, detail = "VERIFIED", "SHA-256 matches original uploaded fingerprint"
+        else:
+            result, detail = "INTEGRITY MISMATCH", f"Stored {expected[:12]}... != recomputed {actual[:12]}..."
+
+    doc.integrity_status = "ok" if result == "VERIFIED" else "failed"
+    doc.integrity_checked_at = t
+    row = IntegrityVerification(
+        document_id=doc.id,
+        verified_by=user.id,
+        result=result,
+        expected_sha256=expected,
+        actual_sha256=actual,
+        detail=detail,
+        verified_at=t,
+    )
+    db.add(row)
+    if result == "VERIFIED":
+        audit.record(db, user.id, "integrity_verified", doc.id, detail="SHA-256 verified")
+    else:
+        if limits.hit("integrity_fail", doc.id):
+            audit.record(db, user.id, "integrity_failure", doc.id, detail=detail)
+        notifications.notify(
+            db, doc.owner_id, "integrity_mismatch",
+            f"Document {result.lower()}",
+            f"{doc.filename} failed integrity verification ({result}).",
+            severity="alert", document_id=doc.id,
+        )
+    return row
+
+
+def verification_history(db, *, doc_id: str | None = None, user=None, full: bool = False, limit: int = 100):
+    """Fetch verification history rows with user emails and document names, scoped by permission."""
+    q = (
+        select(IntegrityVerification, User.email, Document.filename)
+        .join(User, User.id == IntegrityVerification.verified_by)
+        .join(Document, Document.id == IntegrityVerification.document_id)
+        .where(Document.deleted_at.is_(None))
+    )
+    if doc_id is not None:
+        q = q.where(IntegrityVerification.document_id == doc_id)
+    if not full and user is not None:
+        q = q.where(IntegrityVerification.verified_by == user.id)
+    rows = db.execute(q.order_by(IntegrityVerification.id.desc()).limit(limit)).all()
+    return [
+        {
+            "id": v.id,
+            "document_id": v.document_id,
+            "filename": fname,
+            "verified_by_email": email,
+            "result": v.result,
+            "expected_sha256": v.expected_sha256,
+            "actual_sha256": v.actual_sha256,
+            "detail": v.detail,
+            "verified_at": v.verified_at,
+        }
+        for v, email, fname in rows
+    ]
 
 
 def _sign(seq, hash_, created_at) -> str:

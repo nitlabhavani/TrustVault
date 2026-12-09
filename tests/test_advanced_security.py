@@ -1,4 +1,4 @@
-"""Phase 2 security tests: Email 2FA + recovery codes, login monitoring, ClamAV malware scanning,
+"""Advanced security control tests: Email 2FA + recovery codes, login monitoring, ClamAV malware scanning,
 real-time notifications + WebSocket auth, and v4 -> v5 additive migration."""
 import re
 import socket
@@ -363,8 +363,8 @@ def test_migration_v5_preserves_existing_data_and_audit_chain(tmp_path):
     with Session(e) as db:
         audit.record(db, "u1", "upload", "d1", detail="a.pdf (5 bytes)")
         db.commit()
-    runner.run(e)
-    runner.run(e)  # idempotent
+    runner.run(e, upto=5)
+    runner.run(e, upto=5)  # idempotent
     with e.connect() as conn:
         assert conn.execute(text("SELECT two_factor_enabled FROM users WHERE id='u1'")).scalar() == 0
         assert conn.execute(text("SELECT scan_status, quarantined FROM documents WHERE id='d1'")).one() == ("UNSCANNED", 0)

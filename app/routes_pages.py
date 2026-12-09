@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import delete, func, select
 from . import audit, config, limits, notifications, passport, stats, twofa
-from .authz import active_clause, authorize
+from .authz import active_clause, authorize, close_expired_grants
 from .db import get_db
 from .models import Document, Grant, Session as SessionRow, User, now
 from .security import check_password, current_auth, hash_password, optional_auth, require_csrf
@@ -17,6 +17,7 @@ MIN_PW = 10
 def overview(request: Request, auth=Depends(optional_auth), db=Depends(get_db)):
     if auth is None:
         return page(request, "landing.html", landing=True)
+    close_expired_grants()
     s = stats.overview(db, auth.user)
     alerts = notifications.list_for_user(db, auth.user.id, unread_only=True, limit=5)
     return page(request, "overview.html", auth, s=s, alerts=alerts)
@@ -24,6 +25,7 @@ def overview(request: Request, auth=Depends(optional_auth), db=Depends(get_db)):
 
 @router.get("/shared")
 def shared_with_me(request: Request, auth=Depends(current_auth), db=Depends(get_db)):
+    close_expired_grants()
     rows = db.execute(
         select(Document, Grant, User.email).join(Grant, Grant.document_id == Document.id)
         .join(User, User.id == Document.owner_id)
@@ -35,6 +37,7 @@ def shared_with_me(request: Request, auth=Depends(current_auth), db=Depends(get_
 # ---------- Access Control Center ----------
 @router.get("/access")
 def access_overview(request: Request, auth=Depends(current_auth), db=Depends(get_db)):
+    close_expired_grants()
     uid = auth.user.id
     docs = db.execute(
         select(Document, func.count(Grant.id).filter(active_clause()).label("active"),
@@ -52,6 +55,7 @@ def access_overview(request: Request, auth=Depends(current_auth), db=Depends(get
 
 @router.get("/documents/{doc_id}/access")
 def document_access(request: Request, doc_id: str, q: str = "", auth=Depends(current_auth), db=Depends(get_db)):
+    close_expired_grants(doc_id)
     doc, level = authorize(db, auth.user, doc_id, "manage")  # owner or admin only, decided from the live DB
     pp = passport.build(db, doc, level, auth.user)
     found = searched = None

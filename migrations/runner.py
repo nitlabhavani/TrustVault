@@ -185,7 +185,23 @@ def _versions(dialect: str):
             read_at TIMESTAMP NULL)""",
         "CREATE INDEX notifications_user_idx ON notifications (user_id, read_at, created_at)",
     ]
-    return [(1, v1), (2, v2), (3, v3), (4, v4), (5, v5)]
+    v6 = [
+        # --- smart expiring grants: optional download limits ---
+        "ALTER TABLE grants ADD COLUMN max_downloads INTEGER NULL",
+        "ALTER TABLE grants ADD COLUMN download_count INTEGER NOT NULL DEFAULT 0",
+        # --- document integrity verification history ---
+        f"""CREATE TABLE integrity_verifications (
+            id {ident},
+            document_id VARCHAR(36) NOT NULL REFERENCES documents(id),
+            verified_by VARCHAR(36) NOT NULL REFERENCES users(id),
+            result VARCHAR(24) NOT NULL,
+            expected_sha256 CHAR(64) NULL,
+            actual_sha256 CHAR(64) NULL,
+            detail VARCHAR(255) NOT NULL DEFAULT '',
+            verified_at TIMESTAMP NOT NULL)""",
+        "CREATE INDEX integrity_verif_doc_idx ON integrity_verifications (document_id, verified_at)",
+    ]
+    return [(1, v1), (2, v2), (3, v3), (4, v4), (5, v5), (6, v6)]
 
 
 def run(engine, upto=None):

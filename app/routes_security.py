@@ -1,4 +1,4 @@
-"""Phase 2 security routes: 2FA management, login activity history, notifications & WebSocket."""
+"""Advanced security control routes: 2FA management, login activity history, notifications & WebSocket."""
 import asyncio
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, RedirectResponse

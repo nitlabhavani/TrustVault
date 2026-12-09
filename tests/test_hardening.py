@@ -1,4 +1,4 @@
-"""Phase 3 hardening + the evaluator walkthrough. Each test names the audit finding it closes."""
+"""Security hardening & end-to-end walkthrough. Each test names the audit finding it closes."""
 import hashlib
 import os
 import re
@@ -92,7 +92,7 @@ def test_migration_v3_seeds_head_from_existing_log(tmp_path):
     import sqlalchemy as sa
     from migrations import runner
     e = sa.create_engine(f"sqlite:///{tmp_path/'old.db'}")
-    runner.run(e, upto=2)  # the schema as shipped before Phase 3
+    runner.run(e, upto=2)  # schema v2 prior to audit_head and rate_limits
     prev = audit.GENESIS
     with e.begin() as c:
         for seq in (1, 2, 3):

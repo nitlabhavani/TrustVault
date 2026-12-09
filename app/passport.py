@@ -9,7 +9,11 @@ from .models import Document, Grant, User, now
 
 def _status(g, t):
     if g.revoked_at is None:
-        return "expired" if (g.expires_at and g.expires_at <= t) else "active"
+        if g.expires_at and g.expires_at <= t:
+            return "expired"
+        if g.max_downloads is not None and (g.download_count or 0) >= g.max_downloads:
+            return "download_limit"
+        return "active"
     return g.ended_reason or "revoked"
 
 
@@ -36,6 +40,7 @@ def build(db, doc: Document, level: str, viewer: User):
         st = _status(g, t)
         grants.append({"email": email, "user_id": g.user_id, "level": g.level, "status": st,
                        "shared_at": g.created_at, "expires_at": g.expires_at, "ended_at": g.revoked_at,
+                       "max_downloads": g.max_downloads, "download_count": g.download_count or 0,
                        "granted_by": names.get(g.granted_by) if g.granted_by else None,
                        "ended_by": names.get(g.revoked_by) if g.revoked_by else None,
                        "stats": stats.get(g.user_id) if st == "active" else None})

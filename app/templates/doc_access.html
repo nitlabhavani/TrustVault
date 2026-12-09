@@ -12,13 +12,15 @@
 <form method="post" action="/documents/{{ doc.id }}/share" class="row panel-gap-sm"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="email" value="{{ found.email }}">
 <div class="field"><label for="level">Permission</label><select id="level" name="level"><option value="view">View only</option><option value="download" {{ 'selected' if found.current and found.current.level == 'download' }}>View and download</option></select></div>
 <div class="field"><label for="exp">Expires after (hours, optional)</label><input id="exp" name="expires_in_hours" type="number" min="1" max="8760" placeholder="Never"></div>
+<div class="field"><label for="exp_at">Or expiration date (UTC, optional)</label><input id="exp_at" name="expires_at" type="datetime-local"></div>
+<div class="field"><label for="max_dl">Max downloads (optional)</label><input id="max_dl" name="max_downloads" type="number" min="1" max="10000" placeholder="Unlimited"></div>
 <button class="btn-emerald">{{ 'Update access' if found.current else 'Grant access' }}</button></form>{% endif %}</div>
 {% else %}<div class="notice panel-gap" data-k="warn" role="status">No registered user has the address {{ searched }}.</div>{% endif %}{% endif %}</section>
 
 <section class="panel" aria-labelledby="act-h"><h2 id="act-h">Who has access now</h2>
 {% if pp.active %}<div class="wrap"><table><thead><tr><th scope="col">Person</th><th scope="col">Permission</th><th scope="col">Shared</th><th scope="col">Shared by</th><th scope="col">Expires</th><th scope="col">Views</th><th scope="col">Downloads</th><th scope="col"><span class="sr">Revoke</span></th></tr></thead><tbody>
 {% for g in pp.active %}<tr><td>{{ g.email }}</td><td>{{ m.badge('info', 'View only') if g.level == 'view' else m.badge('ok', 'View and download') }}</td><td>{{ g.shared_at|dt }}</td><td>{{ g.granted_by or 'not recorded' }}</td><td>{{ g.expires_at|dt if g.expires_at else 'Never' }}</td>
-<td>{{ g.stats.view if g.stats else 0 }}</td><td>{{ g.stats.download if g.stats else 0 }}</td>
+<td>{{ g.stats.view if g.stats else 0 }}</td><td>{{ g.download_count }}{% if g.max_downloads %} / {{ g.max_downloads }}{% endif %}</td>
 <td><form method="post" action="/documents/{{ doc.id }}/revoke"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="user_id" value="{{ g.user_id }}"><button class="btn-danger btn-sm">Revoke</button></form></td></tr>{% endfor %}</tbody></table></div>
 {% else %}{{ m.empty('Private to you', 'Nobody else can see or download this document.') }}{% endif %}</section>
 

@@ -1,0 +1,40 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}{% block title %}Document integrity · TrustVault{% endblock %}{% block body %}
+<div class="page-head"><h1>Document integrity verification</h1><p class="lead">Recalculates SHA-256 directly from stored document bytes and compares it against the original upload fingerprint without modifying the file.</p></div>
+
+{% if flash_result %}
+<div class="notice" data-k="{{ 'ok' if flash_result == 'VERIFIED' else 'bad' }}" role="status">
+  <strong>Verification result:</strong> {{ m.verification_badge(flash_result) }}
+</div>
+{% endif %}
+
+<section class="panel" aria-labelledby="docs-verif-h">
+  <div class="panel-head"><h2 id="docs-verif-h">Documents you can verify</h2><span class="mute small">{{ docs|length }} document{{ '' if docs|length == 1 else 's' }}</span></div>
+  {% if docs %}
+  <div class="wrap panel-gap-sm"><table><thead><tr><th scope="col">Document</th><th scope="col">Original SHA-256</th><th scope="col">Status</th><th scope="col">Last verified</th><th scope="col"><span class="sr">Verify</span></th></tr></thead><tbody>
+  {% for d in docs %}
+  <tr>
+    <td><a href="/documents/{{ d.id }}">{{ d.filename }}</a></td>
+    <td><span class="hash">{{ d.sha256[:16] ~ '…' if d.sha256 else 'Missing' }}</span></td>
+    <td>{{ m.integrity_badge(d.integrity_status) }}</td>
+    <td>{{ d.integrity_checked_at|dt if d.integrity_checked_at else 'Never' }}</td>
+    <td><form method="post" action="/documents/{{ d.id }}/verify"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="center"><button class="btn-emerald btn-sm">Verify integrity</button></form></td>
+  </tr>
+  {% endfor %}</tbody></table></div>
+  {% else %}{{ m.empty('No documents available to verify', 'Upload a document or open a shared document to verify its SHA-256 fingerprint.', '/documents', 'Go to My Documents') }}{% endif %}
+</section>
+
+<section class="panel" aria-labelledby="hist-verif-h">
+  <div class="panel-head"><h2 id="hist-verif-h">Verification history</h2>{% if selected_doc %}<a href="/integrity">Show all documents</a>{% endif %}</div>
+  {% if history %}
+  <div class="wrap panel-gap-sm"><table><thead><tr><th scope="col">Verified at (UTC)</th><th scope="col">Document</th><th scope="col">Verified by</th><th scope="col">Result</th><th scope="col">Details</th></tr></thead><tbody>
+  {% for h in history %}
+  <tr>
+    <td>{{ h.verified_at|dt }}</td>
+    <td><a href="/documents/{{ h.document_id }}">{{ h.filename }}</a></td>
+    <td>{{ h.verified_by_email }}</td>
+    <td>{{ m.verification_badge(h.result) }}</td>
+    <td class="small mute">{{ h.detail }}</td>
+  </tr>
+  {% endfor %}</tbody></table></div>
+  {% else %}{{ m.empty('No verification runs recorded yet', 'Select "Verify integrity" on any document above to compute and record a fresh check.') }}{% endif %}
+</section>{% endblock %}

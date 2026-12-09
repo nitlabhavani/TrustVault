@@ -1,11 +1,11 @@
-"""Phase 5: pages render with real data, the CSP holds on every page, nothing is hard-coded or leaky."""
+"""UI rendering, strict CSP, security settings, and access-control search tests."""
 import re
 import pytest
 from sqlalchemy import text
 from app.db import engine
 from conftest import Client, make_user, user_id, PDF
 
-PAGES = ["/", "/documents", "/shared", "/access", "/audit", "/settings", "/profile", "/security/logins", "/notifications"]
+PAGES = ["/", "/documents", "/shared", "/access", "/audit", "/integrity", "/settings", "/profile", "/security/logins", "/notifications"]
 
 
 def test_every_page_sends_the_strict_csp_and_has_no_inline_style_or_script(alice, admin):

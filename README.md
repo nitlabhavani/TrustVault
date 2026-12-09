@@ -149,14 +149,16 @@ requires a CSRF token. "Doc auth" is the `authorize()` need.
 | GET | `/documents/{id}` | Document page and access passport | metadata |
 | GET | `/documents/{id}/preview` | Inline preview (PDF, PNG, JPEG, GIF, UTF-8 text only) | view |
 | GET | `/documents/{id}/download` | Attachment download | download |
+| POST | `/documents/{id}/verify` | Verify document SHA-256 integrity and record history | metadata |
 | POST | `/documents/{id}/rescan` | Re-run ClamAV scan on an unquarantined document | manage |
 | GET | `/documents/{id}/access` | Access control for one document | manage |
-| POST | `/documents/{id}/share` | Grant or change access (`level`, optional `expires_in_hours`) | manage |
+| POST | `/documents/{id}/share` | Grant or change access (`level`, optional `expires_in_hours`, `expires_at`, `max_downloads`) | manage |
 | POST | `/documents/{id}/revoke` | Revoke a user's access | manage |
 | POST | `/documents/{id}/delete` | Delete (bytes destroyed, history kept) | manage |
 | GET | `/access` | Access control overview | owner |
 | GET | `/audit` | Evidence timeline (`action`, `doc`, `before` filters) | manage for `doc` |
 | GET | `/audit/verify` | JSON chain verification | admin |
+| GET | `/integrity` | Document Integrity Verification Center | |
 | GET | `/audit/integrity` | Audit integrity centre | admin |
 | POST | `/audit/integrity/checkpoint` | Create a signed checkpoint | admin |
 | GET | `/audit/checkpoints/{id}/receipt` | Download a checkpoint receipt | admin |
@@ -370,7 +372,7 @@ app/            application code (see Architecture); templates/ and static/ (CSS
 migrations/     versioned migration runner
 scripts/        db_roles.sql (restricted DB role), smoke_walkthrough.py (black-box check of any running server),
                 check_docs.py (verifies the documents against the code)
-tests/          conftest.py + 7 test files, 182 test cases
+tests/          conftest.py + 8 test files, 188 test cases
 docs/           screenshots (from a seeded demo database, not real data)
 TESTING.md  THREATS.md  PROMPTS.md  README.md  .env.example  Procfile  requirements*.txt
 ```

@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% import "_macros.html" as m %}{% block title %}{{ doc.filename }} · TrustVault{% endblock %}{% block body %}
 <div class="doc-head"><div><h1>{{ doc.filename }}</h1><p class="mute">Your access: <strong>{{ 'Owner' if level == 'owner' else ('Administrator' if level == 'admin' else ('View and download' if level == 'download' else 'View only')) }}</strong> · Malware scan: {{ m.scan_badge(doc.scan_status, doc.quarantined) }}</p></div>
-<div class="actions">{% if can_download %}<a class="btn btn-emerald" href="/documents/{{ doc.id }}/download">Download</a>{% endif %}{% if can_manage %}<a class="btn btn-quiet" href="/documents/{{ doc.id }}/access">Manage access</a>{% endif %}</div></div>
+<div class="actions">{% if can_download %}<a class="btn btn-emerald" href="/documents/{{ doc.id }}/download">Download</a>{% endif %}<form method="post" action="/documents/{{ doc.id }}/verify"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="detail"><button class="btn btn-quiet">Verify integrity</button></form>{% if can_manage %}<a class="btn btn-quiet" href="/documents/{{ doc.id }}/access">Manage access</a>{% endif %}</div></div>
+{% if verified_result %}<div class="notice" data-k="{{ 'ok' if verified_result == 'VERIFIED' else 'bad' }}" role="status"><strong>Integrity check:</strong> {{ m.verification_badge(verified_result) }}</div>{% endif %}
 {% if doc.quarantined or doc.scan_status == 'INFECTED' %}
 <div class="notice" data-k="bad" role="alert"><strong>Quarantined:</strong> Malware scanning flagged this file ({{ doc.scan_detail or 'threat detected' }}). Preview and download are permanently blocked.</div>
 {% elif doc.scan_status == 'FAILED' %}
@@ -17,6 +18,12 @@
 <p class="mute small panel-gap-sm">Preview blank or not loading? <a href="/documents/{{ doc.id }}/preview" target="_blank" rel="noopener">Open it in its own tab</a>. Each time it is served counts as a view.</p></section>
 {% elif level in ('owner','view','download') and not doc.quarantined and doc.scan_status not in ('INFECTED','FAILED','PENDING') %}<div class="notice" data-k="warn">This file type has no safe inline preview.{% if can_download %} Download it to open it.{% endif %}</div>{% endif %}
 {% include "_passport.html" %}
+{% if verifications %}
+<section class="panel" aria-labelledby="vh-h"><div class="panel-head"><h2 id="vh-h">Integrity verification history</h2><a href="/integrity?doc={{ doc.id }}">Open Integrity Center</a></div>
+<div class="wrap panel-gap-sm"><table><thead><tr><th scope="col">Verified at (UTC)</th><th scope="col">Verified by</th><th scope="col">Result</th><th scope="col">Details</th></tr></thead><tbody>
+{% for v in verifications %}<tr><td>{{ v.verified_at|dt }}</td><td>{{ v.verified_by_email }}</td><td>{{ m.verification_badge(v.result) }}</td><td class="small mute">{{ v.detail }}</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endif %}
 {% if can_manage %}
 <section class="panel" aria-labelledby="ev-h"><h2 id="ev-h">Activity on this document</h2>{% include "events.html" %}</section>
 <section class="panel" aria-labelledby="del-h"><h2 id="del-h">Delete</h2><details class="confirm"><summary>Delete this document permanently</summary>

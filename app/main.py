@@ -3,7 +3,7 @@ import mimetypes
 import os
 import re
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 from urllib.parse import quote, urlparse
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -371,9 +371,11 @@ def detail(request: Request, doc_id: str, auth=Depends(current_auth), db=Depends
         not config.clamav_enabled() or doc.scan_status == "CLEAN"
     )
     can_view = scan_ok and level in ("owner", "view", "download") and doc.mime in PREVIEWABLE
+    verifications = integrity.verification_history(db, doc_id=doc.id, user=auth.user, full=can_manage, limit=25)
     return page(request, "detail.html", auth, doc=doc, level=level, can_manage=can_manage,
                 can_download=scan_ok and level in ("owner", "download"), can_preview=can_view,
-                clamav_enabled=config.clamav_enabled(), events=events,
+                clamav_enabled=config.clamav_enabled(), events=events, verifications=verifications,
+                verified_result=request.query_params.get("verified", ""),
                 pp=passport.build(db, doc, level, auth.user))
 
 
@@ -394,7 +396,8 @@ def _content_headers(doc, disposition):
 
 def _serve_verified(db, user, doc, action, media_type, disposition):
     """Called only AFTER authorize() succeeded. Enforces malware scan clearance first, then recomputes
-    the SHA-256 fingerprint; on mismatch serves nothing, records one integrity_failure entry and answers 409."""
+    the SHA-256 fingerprint; on mismatch serves nothing, records one integrity_failure entry and answers 409.
+    For recipient downloads, atomically consumes a download allowance before committing."""
     if doc.quarantined or doc.scan_status == "INFECTED":
         raise HTTPException(403, "This document was quarantined by malware scanning and cannot be served.")
     if doc.scan_status == "PENDING":
@@ -415,14 +418,80 @@ def _serve_verified(db, user, doc, action, media_type, disposition):
         db.commit()
         raise HTTPException(409, "This document failed its integrity check and was not served. The failure "
                                  "has been recorded in the audit trail.")
-    doc.integrity_status, doc.integrity_checked_at = "ok", t
-    audit.record(db, user.id, action, doc.id)
-    if user.id != doc.owner_id:
-        notifications.notify(db, doc.owner_id, "document_accessed", f"Document {action}ed",
-                             f"{user.email} accessed {doc.filename} ({action}).",
-                             severity="info", document_id=doc.id)
+
+    doc_id_val = doc.id
+    doc_filename = doc.filename
+    doc_owner_id = doc.owner_id
+    raw_bytes = bytes(doc.content)
+    is_recipient_download = action == "download" and user.id != doc_owner_id
+
+    if is_recipient_download and db.get_bind().dialect.name == "sqlite":
+        # Release any SHARED read lock from earlier SELECTs so UPDATE starts cleanly as RESERVED.
+        db.rollback()
+
+    db.execute(
+        text("UPDATE documents SET integrity_status = 'ok', integrity_checked_at = :t WHERE id = :d"),
+        {"t": t, "d": doc_id_val},
+    )
+    if is_recipient_download:
+        upd = db.execute(
+            text(
+                "UPDATE grants SET download_count = download_count + 1 "
+                "WHERE document_id = :d AND user_id = :u AND revoked_at IS NULL "
+                "AND (expires_at IS NULL OR expires_at > :t) "
+                "AND (max_downloads IS NULL OR download_count < max_downloads)"
+            ),
+            {"d": doc_id_val, "u": user.id, "t": t},
+        )
+        if upd.rowcount != 1:
+            db.rollback()
+            raise HTTPException(404, "Not found")
+        g_row = db.execute(
+            text(
+                "SELECT id, download_count, max_downloads FROM grants "
+                "WHERE document_id = :d AND user_id = :u AND revoked_at IS NULL"
+            ),
+            {"d": doc_id_val, "u": user.id},
+        ).first()
+    else:
+        g_row = None
+
+    audit.record(db, user.id, action, doc_id_val)
+    if user.id != doc_owner_id:
+        notifications.notify(db, doc_owner_id, "document_accessed", f"Document {action}ed",
+                             f"{user.email} accessed {doc_filename} ({action}).",
+                             severity="info", document_id=doc_id_val)
+    if g_row and g_row.max_downloads is not None and g_row.download_count >= g_row.max_downloads:
+        db.execute(
+            text("UPDATE grants SET revoked_at = :t, ended_reason = 'download_limit' WHERE id = :gid AND revoked_at IS NULL"),
+            {"t": t, "gid": g_row.id},
+        )
+        audit.record(db, user.id, "download_limit_reached", doc_id_val, target_user_id=user.id,
+                     detail=f"limit {g_row.max_downloads} reached")
+        notifications.notify(
+            db, doc_owner_id, "download_limit_reached", "Download limit reached",
+            f"{user.email} reached the {g_row.max_downloads}-download limit for {doc_filename}.",
+            severity="warn", document_id=doc_id_val,
+        )
+        notifications.notify(
+            db, user.id, "download_limit_reached", "Download limit reached",
+            f"You used your final allowed download ({g_row.max_downloads}) for {doc_filename}.",
+            severity="info", document_id=doc_id_val,
+        )
     db.commit()
-    return Response(bytes(doc.content), media_type=media_type, headers=_content_headers(doc, disposition))
+    return Response(raw_bytes, media_type=media_type, headers=_content_headers(doc, disposition))
+
+
+@app.post("/documents/{doc_id}/verify")
+def verify_document(doc_id: str, csrf: str = Form(), next: str = Form("detail"),
+                    auth=Depends(current_auth), db=Depends(get_db)):
+    require_csrf(auth, csrf)
+    doc, _ = authorize(db, auth.user, doc_id, "metadata")
+    v = integrity.verify_and_record(db, doc, auth.user)
+    db.commit()
+    if next == "center":
+        return RedirectResponse(f"/integrity?doc={doc.id}&result={quote(v.result)}", status_code=303)
+    return RedirectResponse(f"/documents/{doc.id}?verified={quote(v.result)}", status_code=303)
 
 
 @app.post("/documents/{doc_id}/rescan")
@@ -465,9 +534,36 @@ def download(doc_id: str, auth=Depends(current_auth), db=Depends(get_db)):
     return _serve_verified(db, auth.user, doc, "download", "application/octet-stream", "attachment")
 
 
+def _parse_expiry(expires_in_hours: str, expires_at_str: str, t: datetime) -> datetime | None:
+    h_raw, d_raw = expires_in_hours.strip(), expires_at_str.strip()
+    if h_raw and d_raw:
+        raise HTTPException(400, "Specify either expiry hours or an expiry date, not both")
+    if h_raw:
+        try:
+            hours = int(h_raw)
+        except ValueError:
+            raise HTTPException(400, "expiry must be a whole number of hours")
+        if not 1 <= hours <= 24 * 365:
+            raise HTTPException(400, "expiry must be between 1 hour and 365 days")
+        return t + timedelta(hours=hours)
+    if d_raw:
+        try:
+            if "T" in d_raw or " " in d_raw:
+                parsed = datetime.fromisoformat(d_raw.replace("Z", ""))
+            else:
+                parsed = datetime.strptime(d_raw, "%Y-%m-%d").replace(hour=23, minute=59, second=59)
+        except ValueError:
+            raise HTTPException(400, "expiry date must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (UTC)")
+        if parsed <= t:
+            raise HTTPException(400, "expiry date must be in the future")
+        return parsed
+    return None
+
+
 @app.post("/documents/{doc_id}/share")
 def share(doc_id: str, email: SafeForm, level: str = Form(), csrf: str = Form(),
-          expires_in_hours: str = Form(""), auth=Depends(current_auth), db=Depends(get_db)):
+          expires_in_hours: str = Form(""), expires_at: str = Form(""),
+          max_downloads: str = Form(""), auth=Depends(current_auth), db=Depends(get_db)):
     require_csrf(auth, csrf)
     doc, _ = authorize(db, auth.user, doc_id, "manage")
     if not limits.hit("share", auth.user.id):  # share doubles as an email-exists oracle: cap it
@@ -475,15 +571,15 @@ def share(doc_id: str, email: SafeForm, level: str = Form(), csrf: str = Form(),
     if level not in ("view", "download"):
         raise HTTPException(400, "level must be view or download")
     t = now()
-    expires_at = None
-    if expires_in_hours.strip():
+    parsed_expiry = _parse_expiry(expires_in_hours, expires_at, t)
+    max_dl = None
+    if max_downloads.strip():
         try:
-            hours = int(expires_in_hours)
+            max_dl = int(max_downloads.strip())
         except ValueError:
-            raise HTTPException(400, "expiry must be a whole number of hours")
-        if not 1 <= hours <= 24 * 365:
-            raise HTTPException(400, "expiry must be between 1 hour and 365 days")
-        expires_at = t + timedelta(hours=hours)
+            raise HTTPException(400, "max downloads must be a whole number")
+        if not 1 <= max_dl <= 10_000:
+            raise HTTPException(400, "max downloads must be between 1 and 10000")
     target = db.scalar(select(User).where(User.email == email.strip().lower()))
     if target is None:
         raise HTTPException(404, "No user with that email")
@@ -491,24 +587,35 @@ def share(doc_id: str, email: SafeForm, level: str = Form(), csrf: str = Form(),
         raise HTTPException(400, "The owner already has full access")
     cur = db.scalar(select(Grant).where(Grant.document_id == doc.id, Grant.user_id == target.id,
                                         Grant.revoked_at.is_(None)))
-    if cur is not None and cur.expires_at is not None and cur.expires_at <= t:
-        cur.revoked_at, cur.ended_reason = cur.expires_at, "expired"  # tidy a lapsed grant, then treat as new
+    if cur is not None and (
+        (cur.expires_at is not None and cur.expires_at <= t)
+        or (cur.max_downloads is not None and (cur.download_count or 0) >= cur.max_downloads)
+    ):
+        ended_why = "expired" if (cur.expires_at is not None and cur.expires_at <= t) else "download_limit"
+        cur.revoked_at, cur.ended_reason = (cur.expires_at if ended_why == "expired" else t), ended_why
         notifications.notify(db, target.id, "share_expired", "Document share expired",
-                             f"Your prior access to {doc.filename} expired.", severity="info", document_id=doc.id)
+                             f"Your prior access to {doc.filename} ended ({ended_why.replace('_', ' ')}).",
+                             severity="info", document_id=doc.id)
         db.flush()
         cur = None
-    note = f"; expires {expires_at.strftime('%Y-%m-%d %H:%M')} UTC" if expires_at else ""
+    note_parts = []
+    if parsed_expiry:
+        note_parts.append(f"expires {parsed_expiry.strftime('%Y-%m-%d %H:%M')} UTC")
+    if max_dl is not None:
+        note_parts.append(f"max {max_dl} download{'s' if max_dl != 1 else ''}")
+    note = ("; " + ", ".join(note_parts)) if note_parts else ""
     if cur is None:
         action, detail = "share", f"level={level}{note}"
     else:
-        if cur.level == level and cur.expires_at == expires_at:
+        if cur.level == level and cur.expires_at == parsed_expiry and cur.max_downloads == max_dl:
             return RedirectResponse(f"/documents/{doc.id}/access", status_code=303)  # nothing changed, nothing to log
         # a permission change ends the old grant and starts a new one, so history is never overwritten
         action = "permission_change"
-        detail = (f"{cur.level} -> {level}" if cur.level != level else "expiry changed") + note
+        detail = (f"{cur.level} -> {level}" if cur.level != level else "access limits updated") + note
         cur.revoked_at, cur.revoked_by, cur.ended_reason = t, auth.user.id, "superseded"
         db.flush()
-    db.add(Grant(document_id=doc.id, user_id=target.id, level=level, granted_by=auth.user.id, expires_at=expires_at))
+    db.add(Grant(document_id=doc.id, user_id=target.id, level=level, granted_by=auth.user.id,
+                 expires_at=parsed_expiry, max_downloads=max_dl, download_count=0))
     audit.record(db, auth.user.id, action, doc.id, target.id, detail)
     notifications.notify(db, target.id, "document_shared", "Document shared with you",
                          f"{auth.user.email} shared {doc.filename} ({level}{note}).",

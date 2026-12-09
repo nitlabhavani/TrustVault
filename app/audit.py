@@ -15,9 +15,10 @@ from sqlalchemy import text
 
 GENESIS = "0" * 64
 ACTIONS = {"upload", "share", "permission_change", "revoke", "view", "download", "login", "delete",
-           "integrity_failure", "checkpoint", "password_change", "sessions_revoked",
+           "integrity_failure", "integrity_verified", "checkpoint", "password_change", "sessions_revoked",
            "2fa_enabled", "2fa_disabled", "2fa_verified", "recovery_code_used",
-           "login_lockout", "suspicious_login", "malware_detected", "scan_failed", "rescan"}
+           "login_lockout", "suspicious_login", "malware_detected", "scan_failed", "rescan",
+           "grant_expired", "download_limit_reached"}
 
 
 def _digest(seq, prev_hash, ts, actor_id, action, document_id, target_user_id, detail) -> str:

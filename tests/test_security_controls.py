@@ -1,4 +1,5 @@
-"""Phase 6 gap-closers, one group per item of the test list in the project brief."""
+"""Comprehensive security control tests: CSRF, mass assignment, upload abuse, injection, fixation,
+failed-transaction atomicity, DB constraints, and NUL-byte handling."""
 import hashlib
 import re
 import threading

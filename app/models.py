@@ -72,6 +72,20 @@ class Grant(Base):
     revoked_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     ended_reason: Mapped[str | None] = mapped_column(String(20), nullable=True)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    max_downloads: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    download_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class IntegrityVerification(Base):
+    __tablename__ = "integrity_verifications"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    document_id: Mapped[str] = mapped_column(ForeignKey("documents.id"))
+    verified_by: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    result: Mapped[str] = mapped_column(String(24))
+    expected_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    actual_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    detail: Mapped[str] = mapped_column(String(255), default="")
+    verified_at: Mapped[datetime] = mapped_column(DateTime, default=now)
 
 
 class OtpChallenge(Base):

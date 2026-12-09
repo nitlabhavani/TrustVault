@@ -1,4 +1,4 @@
-"""Phase 4: fingerprint, Access Passport, grant history/expiry, timeline, Integrity Center, checkpoints."""
+"""Document integrity, Access Passport, grant history/expiry, timeline, Integrity Center, checkpoints."""
 import hashlib
 import os
 from datetime import timedelta
@@ -73,7 +73,7 @@ def test_migration_v4_backfills_fingerprints_without_losing_data(tmp_path):
     import sqlalchemy as sa
     from migrations import runner
     e = sa.create_engine(f"sqlite:///{tmp_path/'old.db'}")
-    runner.run(e, upto=3)  # database as it was after Phase 3
+    runner.run(e, upto=3)  # database at schema v3
     with e.begin() as c:
         c.execute(text("INSERT INTO users VALUES ('u1','o@x.io','h','user',0,NULL,'2026-01-01')"))
         c.execute(text("INSERT INTO documents (id,owner_id,filename,mime,size,content,created_at) "
@@ -318,7 +318,7 @@ def test_restricted_role_cannot_touch_audit_tables_even_though_it_can_write_norm
 
 
 @pytest.mark.skipif(engine.dialect.name != "postgresql", reason="Postgres-specific upgrade path (BYTEA, identity columns)")
-def test_postgres_upgrade_from_phase3_backfills_bytea_fingerprints():
+def test_postgres_upgrade_from_v3_backfills_bytea_fingerprints():
     import sqlalchemy as sa
     from migrations import runner
     root = sa.create_engine(engine.url, isolation_level="AUTOCOMMIT")
