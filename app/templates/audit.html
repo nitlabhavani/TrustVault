@@ -1,0 +1,6 @@
+{% extends "base.html" %}{% block title %}Evidence timeline · TrustVault{% endblock %}{% block body %}
+<div class="page-head"><h1>Evidence timeline</h1><p class="lead">Showing {{ scope }}. Each entry is chained to the one before it, and this application has no way to edit or delete them.</p></div>
+<form method="get" class="panel row"><input type="hidden" name="doc" value="{{ f_doc }}">
+<div class="field field-grow"><label for="action">Event type</label><select id="action" name="action"><option value="">All events</option>{% for a in actions %}<option value="{{ a }}" {{ 'selected' if a == f_action }}>{{ a.replace('_', ' ') }}</option>{% endfor %}</select></div><button class="btn-emerald">Filter</button></form>
+<section class="panel">{% include "events.html" %}
+{% if next_before %}<p class="panel-gap"><a class="btn btn-quiet" href="?before={{ next_before }}&amp;action={{ f_action }}&amp;doc={{ f_doc }}">Older events</a></p>{% endif %}</section>{% endblock %}

@@ -1,0 +1,21 @@
+{% import "_macros.html" as m %}
+<section class="panel" id="passport" aria-labelledby="pp-h"><h2 id="pp-h">Access passport</h2>
+<div class="wrap"><table class="kv"><tbody>
+<tr><th scope="row">Document</th><td>{{ pp.name }}</td></tr>
+<tr><th scope="row">Owner</th><td>{{ pp.owner }}</td></tr>
+<tr><th scope="row">Uploaded</th><td>{{ pp.uploaded_at|dt }}</td></tr>
+<tr><th scope="row">Size</th><td>{{ pp.size|filesize }} ({{ pp.size }} bytes)</td></tr>
+<tr><th scope="row">SHA-256 fingerprint</th><td><span class="hash">{{ pp.sha256 or 'not recorded' }}</span></td></tr>
+<tr><th scope="row">Integrity</th><td>{% if pp.integrity_status == 'ok' %}{{ m.badge('ok', 'Verified') }}{% elif pp.integrity_status == 'failed' %}{{ m.badge('bad', 'FAILED') }} <span class="bad">The stored content no longer matches its fingerprint.</span>{% else %}{{ m.badge('warn', 'Not yet re-checked') }}{% endif %}
+{% if pp.integrity_checked_at %}<span class="mute small"> Last checked {{ pp.integrity_checked_at|dt }}</span>{% endif %}</td></tr>
+<tr><th scope="row">Sharing</th><td>{{ pp.sharing }}</td></tr>
+<tr><th scope="row">Successful views</th><td>{{ pp.views }}</td></tr>
+<tr><th scope="row">Successful downloads</th><td>{{ pp.downloads }}</td></tr>
+<tr><th scope="row">Last successful access</th><td>{{ pp.last_access ~ ' UTC' if pp.last_access else 'Never' }}</td></tr></tbody></table></div>
+{% if pp.active %}<h3 class="panel-gap">{{ 'Active recipients' if pp.full else 'Your access' }}</h3>
+<div class="wrap"><table><thead><tr><th scope="col">Person</th><th scope="col">Permission</th><th scope="col">Shared</th>{% if pp.full %}<th scope="col">By</th>{% endif %}<th scope="col">Expires</th><th scope="col">Views</th><th scope="col">Downloads</th></tr></thead><tbody>
+{% for g in pp.active %}<tr><td>{{ g.email }}</td><td>{{ g.level }}</td><td>{{ g.shared_at|dt }}</td>{% if pp.full %}<td>{{ g.granted_by or 'not recorded' }}</td>{% endif %}<td>{{ g.expires_at|dt if g.expires_at else 'Never' }}</td><td>{{ g.stats.view if g.stats else 0 }}</td><td>{{ g.stats.download if g.stats else 0 }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+{% if pp.history %}<h3 class="panel-gap">Ended access</h3>
+<div class="wrap"><table><thead><tr><th scope="col">Person</th><th scope="col">Permission</th><th scope="col">Shared</th><th scope="col">Ended</th><th scope="col">Why</th>{% if pp.full %}<th scope="col">Ended by</th>{% endif %}</tr></thead><tbody>
+{% for g in pp.history %}<tr><td>{{ g.email }}</td><td>{{ g.level }}</td><td>{{ g.shared_at|dt }}</td><td>{{ (g.ended_at or g.expires_at)|dt }}</td><td>{{ g.status.replace('_', ' ') }}</td>{% if pp.full %}<td>{{ g.ended_by or '—' }}</td>{% endif %}</tr>{% endfor %}</tbody></table></div>{% endif %}
+</section>

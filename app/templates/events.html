@@ -1,0 +1,8 @@
+{% import "_macros.html" as m %}
+{% if events %}<ol class="ledger">
+{% for e in events %}<li class="ledger-item" data-kind="{{ m.kinds.get(e.action, 'system') }}">
+<span class="seq" title="Audit sequence number">#{{ e.seq }}</span>
+<div><p class="ledger-line"><strong>{{ m.labels.get(e.action, e.action) }}</strong>{% if e.filename %} {% if e.action != 'delete' %}<a href="/documents/{{ e.document_id }}">{{ e.filename }}</a>{% else %}{{ e.filename }}{% endif %}{% endif %}</p>
+<p class="ledger-meta">{% if e.actor_email %}<span>by {{ e.actor_email }}</span>{% endif %}{% if e.target_email %}<span>for {{ e.target_email }}</span>{% endif %}<time>{{ e.ts[:19].replace('T', ' ') }} UTC</time></p>
+{% if e.detail %}<p class="ledger-detail">{{ e.detail }}</p>{% endif %}</div></li>{% endfor %}</ol>
+{% else %}{{ m.empty('No activity yet', 'Uploads, sharing, views and downloads appear here as they happen.') }}{% endif %}

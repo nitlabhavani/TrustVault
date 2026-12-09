@@ -1,0 +1,237 @@
+{% extends "base.html" %}{% block title %}TrustVault · Secure Your Digital Assets{% endblock %}{% block body %}
+<div class="lp-backdrop" aria-hidden="true">
+  <div class="lp-glow lp-glow--a"></div>
+  <div class="lp-glow lp-glow--b"></div>
+  <div class="lp-grid"></div>
+</div>
+
+<header class="lp-nav-wrap">
+  <nav class="lp-nav" aria-label="Primary">
+    <a class="lp-brand" href="/">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/></svg>
+      </span>
+      <span class="lp-brand-name">TrustVault</span>
+    </a>
+    <ul class="lp-links">
+      <li><a href="#home">Home</a></li>
+      <li><a href="#solutions">Solutions</a></li>
+      <li><a href="#platform">Platform</a></li>
+      <li><a href="#security">Security</a></li>
+      <li><a href="#pricing">Pricing</a></li>
+    </ul>
+    <div class="lp-actions">
+      <a class="btn btn-quiet" href="/login">Login</a>
+      <a class="btn btn-emerald" href="/signup">Get Protected</a>
+    </div>
+  </nav>
+</header>
+
+<section class="lp-hero" id="home" aria-labelledby="hero-title">
+  <div class="lp-hero-copy">
+    <p class="lp-kicker"><span class="lp-dot" aria-hidden="true"></span>ZERO-TRUST DOCUMENT VAULT · SHA-256 VERIFIED</p>
+    <h1 id="hero-title">Secure Your Digital Assets.<br><span class="lp-accent">A Safer Digital Future.</span></h1>
+    <p class="lp-lead">Protect, manage and share your important documents with advanced security, controlled access and transparent activity monitoring.</p>
+    <p class="lp-trust">Every upload is fingerprinted with SHA-256, verified live against the database on every request, and recorded in an append-only hash-chained audit trail.</p>
+    <div class="lp-hero-cta">
+      <a class="btn btn-emerald btn-lg" href="/signup">Get Started</a>
+      <a class="btn btn-quiet btn-lg" href="#platform">Explore Platform</a>
+      <a class="btn btn-quiet btn-lg" href="/login">Login</a>
+    </div>
+  </div>
+
+  <div class="lp-hero-shield" aria-hidden="true">
+    <div class="shield-stage">
+      <div class="shield-ring shield-ring--outer"></div>
+      <div class="shield-ring shield-ring--mid"></div>
+      <div class="shield-ring shield-ring--inner"></div>
+      <div class="shield-core">
+        <svg class="shield-svg" width="220" height="248" viewBox="0 0 240 270" fill="none">
+          <defs>
+            <linearGradient id="tvShieldBody" x1="120" y1="16" x2="120" y2="252" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#14b8a6" stop-opacity="0.34"/>
+              <stop offset="50%" stop-color="#0a2e33" stop-opacity="0.92"/>
+              <stop offset="100%" stop-color="#041518" stop-opacity="0.98"/>
+            </linearGradient>
+            <linearGradient id="tvShieldEdge" x1="30" y1="20" x2="210" y2="245" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#34d399"/>
+              <stop offset="50%" stop-color="#38d6c4"/>
+              <stop offset="100%" stop-color="#10b981"/>
+            </linearGradient>
+            <linearGradient id="tvShieldSpec" x1="60" y1="28" x2="170" y2="140" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#a7f3d0" stop-opacity="0.35"/>
+              <stop offset="100%" stop-color="#38d6c4" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <path d="M120 14L214 50V122C214 185 173 236 120 256C67 236 26 185 26 122V50L120 14Z" fill="url(#tvShieldBody)" stroke="url(#tvShieldEdge)" stroke-width="3"/>
+          <path d="M120 30L198 60V121C198 175 163 219 120 237C77 219 42 175 42 121V60L120 30Z" stroke="#38d6c4" stroke-opacity="0.32" stroke-width="1.5"/>
+          <path d="M120 14L214 50V122C214 150 206 176 192 199C152 138 90 100 26 95V50L120 14Z" fill="url(#tvShieldSpec)"/>
+          <path d="M120 46V220M58 92H182M56 142H184" stroke="#38d6c4" stroke-opacity="0.16" stroke-width="1"/>
+          <circle cx="120" cy="126" r="42" fill="#072528" fill-opacity="0.88" stroke="#34d399" stroke-width="2"/>
+          <circle cx="120" cy="126" r="32" stroke="#38d6c4" stroke-opacity="0.4" stroke-dasharray="4 4" stroke-width="1.5"/>
+          <path d="M104 127L115 138L138 113" stroke="#34d399" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="shield-pill shield-pill--tl">SHA-256 FINGERPRINT</div>
+      <div class="shield-pill shield-pill--br">LIVE REVOCATION</div>
+    </div>
+  </div>
+
+  <div class="lp-hero-cards" id="solutions" aria-label="Core security capabilities">
+    <article class="glass-card">
+      <div class="card-ic" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+      </div>
+      <div>
+        <h2>Secure File Sharing</h2>
+        <p>Private by default. Share exact view-only or download permissions with optional automatic expiry.</p>
+      </div>
+    </article>
+    <article class="glass-card">
+      <div class="card-ic" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </div>
+      <div>
+        <h2>Access Control</h2>
+        <p>Database-enforced authorization on every request. Revoke a colleague and every endpoint closes immediately.</p>
+      </div>
+    </article>
+    <article class="glass-card">
+      <div class="card-ic" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+      </div>
+      <div>
+        <h2>Security Monitoring</h2>
+        <p>Live Security Overview and per-document Access Passports track integrity checks, views and downloads.</p>
+      </div>
+    </article>
+    <article class="glass-card">
+      <div class="card-ic" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M9 15l2 2 4-4"/></svg>
+      </div>
+      <div>
+        <h2>Audit Trail</h2>
+        <p>Append-only, SHA-256 hash-chained log protected by database triggers and HMAC-signed checkpoints.</p>
+      </div>
+    </article>
+  </div>
+</section>
+
+<section class="lp-section" id="platform" aria-labelledby="platform-h">
+  <div class="lp-section-head">
+    <p class="lp-eyebrow">PLATFORM CAPABILITIES</p>
+    <h2 id="platform-h">Engineered for Verifiable Document Control</h2>
+    <p class="mute">Six core defenses enforced in the backend and database — never left to client-side UI checks.</p>
+  </div>
+  <div class="lp-grid-3">
+    <article class="feature-tile">
+      <div class="card-ic" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z"/><path d="M9 12h6"/><path d="M12 9v6"/></svg>
+      </div>
+      <h3>Secure File Storage</h3>
+      <p>Files are persisted in PostgreSQL, private by default, with strict Content-Security-Policy, magic-byte preview checks and sanitized filenames.</p>
+    </article>
+    <article class="feature-tile">
+      <div class="card-ic" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/><line x1="14" y1="4" x2="10" y2="20"/></svg>
+      </div>
+      <h3>SHA-256 File Integrity Verification</h3>
+      <p>Every document is fingerprinted on upload and re-hashed before every preview or download; mismatches block serving immediately.</p>
+    </article>
+    <article class="feature-tile">
+      <div class="card-ic" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      </div>
+      <h3>Permission-Based File Sharing</h3>
+      <p>Strict separation of metadata, inline view-only preview, attachment download and owner-only governance with optional expiry.</p>
+    </article>
+    <article class="feature-tile">
+      <div class="card-ic" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="5" y1="5" x2="19" y2="19"/></svg>
+      </div>
+      <h3>Access Revocation</h3>
+      <p>No share tokens or cached grants exist. Revoking a recipient updates the live database grant and blocks every route at once.</p>
+    </article>
+    <article class="feature-tile">
+      <div class="card-ic" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+      </div>
+      <h3>Audit Trail Monitoring</h3>
+      <p>Row-locked sequential audit entries committed atomically with each action, protected by append-only database triggers.</p>
+    </article>
+    <article class="feature-tile">
+      <div class="card-ic" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+      </div>
+      <h3>Security Monitoring</h3>
+      <p>Real-time integrity overview, 14-day activity trends, expiring grant alerts, and HMAC-signed offline checkpoint verification.</p>
+    </article>
+  </div>
+</section>
+
+<section class="lp-section" id="security" aria-labelledby="sec-h">
+  <div class="lp-sec-banner">
+    <div class="lp-sec-intro">
+      <p class="lp-eyebrow">SECURITY GUARANTEES (G1–G5)</p>
+      <h2 id="sec-h">Hard Guarantees Enforced on Every Request</h2>
+      <p class="mute">Unrelated users receive 404 indistinguishable from missing documents. No share tokens or cached grants exist to outlive revocation.</p>
+    </div>
+    <ul class="lp-guarantees">
+      <li><span class="g-tag">G1</span><div><strong>No unauthorised access</strong><span>Central <code>authorize()</code> check backed by live database queries.</span></div></li>
+      <li><span class="g-tag">G2</span><div><strong>Revoke means immediate</strong><span>Zero cached permissions; revoking closes every preview and download URL at once.</span></div></li>
+      <li><span class="g-tag">G3</span><div><strong>Permission isolation</strong><span>View-only recipients can inspect inline previews while attachment downloads return 403.</span></div></li>
+      <li><span class="g-tag">G4</span><div><strong>Owner-only governance</strong><span>Only verified owners or admins can share, revoke, delete, or view full document timelines.</span></div></li>
+      <li><span class="g-tag">G5</span><div><strong>Tamper-evident audit</strong><span>SHA-256 hash chain, database append-only triggers, and offline HMAC checkpoint receipts.</span></div></li>
+    </ul>
+  </div>
+</section>
+
+<section class="lp-section" id="pricing" aria-labelledby="price-h">
+  <div class="lp-section-head">
+    <p class="lp-eyebrow">DEPLOYMENT &amp; ACCESS</p>
+    <h2 id="price-h">Ready for Personal Vaults or Team Governance</h2>
+    <p class="mute">Self-hosted FastAPI + PostgreSQL architecture with no external tracking or third-party scripts.</p>
+  </div>
+  <div class="lp-plans">
+    <article class="plan-card">
+      <p class="plan-tier">Standard Account</p>
+      <h3>Individual Vault</h3>
+      <p class="mute">Private document storage, SHA-256 fingerprinting, live access sharing, and personal audit timelines.</p>
+      <ul class="plan-list">
+        <li>Up to 10 MB verified uploads</li>
+        <li>View-only or download permissions with expiry</li>
+        <li>Per-document Access Passport &amp; activity ledger</li>
+      </ul>
+      <a class="btn btn-emerald" href="/signup">Get Started</a>
+    </article>
+    <article class="plan-card plan-card--accent">
+      <p class="plan-tier">Administrator Governance</p>
+      <h3>Full Audit Integrity</h3>
+      <p class="mute">System-wide chain verification, signed HMAC checkpoints, offline receipt validation, and role inspection.</p>
+      <ul class="plan-list">
+        <li>Full SHA-256 audit chain verification</li>
+        <li>Exportable HMAC-SHA256 checkpoint receipts</li>
+        <li>Argon2 auth, session revocation &amp; rate limits</li>
+      </ul>
+      <a class="btn btn-quiet" href="/login">Login to Console</a>
+    </article>
+  </div>
+</section>
+
+<footer class="lp-footer">
+  <div class="lp-footer-inner">
+    <div class="lp-brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/></svg>
+      </span>
+      <span>TrustVault · Verifiable Document Security</span>
+    </div>
+    <div class="lp-footer-links">
+      <a href="#platform">Platform</a>
+      <a href="#security">Security</a>
+      <a href="/login">Login</a>
+      <a href="/signup">Get Protected</a>
+    </div>
+  </div>
+</footer>
+{% endblock %}

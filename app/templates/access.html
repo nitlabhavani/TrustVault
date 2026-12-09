@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}{% block title %}Access control · TrustVault{% endblock %}{% block body %}
+<div class="page-head"><h1>Access control</h1><p class="lead">Who can reach your documents right now. Every request is checked against this live list, so a revoke takes effect immediately.</p></div>
+<section class="panel" aria-labelledby="by-doc"><h2 id="by-doc">By document</h2>
+{% if docs %}<div class="wrap"><table><thead><tr><th scope="col">Document</th><th scope="col">People with access</th><th scope="col">Ended grants</th><th scope="col"><span class="sr">Manage</span></th></tr></thead><tbody>
+{% for d, active, ended in docs %}<tr><td><a href="/documents/{{ d.id }}">{{ d.filename }}</a></td><td>{{ active if active else 'Private' }}</td><td>{{ ended }}</td><td><a class="btn btn-quiet btn-sm" href="/documents/{{ d.id }}/access">Manage access</a></td></tr>{% endfor %}</tbody></table></div>
+{% else %}{{ m.empty('No documents to manage', 'Upload a document first, then share it from here.', '/documents', 'Go to My documents') }}{% endif %}</section>
+<section class="panel" aria-labelledby="live-h"><h2 id="live-h">Access that is live right now</h2>
+{% if live %}<div class="wrap"><table><thead><tr><th scope="col">Person</th><th scope="col">Document</th><th scope="col">Permission</th><th scope="col">Expires</th><th scope="col"><span class="sr">Revoke</span></th></tr></thead><tbody>
+{% for g, name, email in live %}<tr><td>{{ email }}</td><td><a href="/documents/{{ g.document_id }}/access">{{ name }}</a></td><td>{{ m.badge('info', 'View only') if g.level == 'view' else m.badge('ok', 'View and download') }}</td><td>{{ g.expires_at|dt if g.expires_at else 'No expiry' }}</td>
+<td><form method="post" action="/documents/{{ g.document_id }}/revoke"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="user_id" value="{{ g.user_id }}"><button class="btn-danger btn-sm">Revoke</button></form></td></tr>{% endfor %}</tbody></table></div>
+{% else %}{{ m.empty('Nobody else has access to anything of yours', 'Every document you own is private to you.') }}{% endif %}</section>{% endblock %}

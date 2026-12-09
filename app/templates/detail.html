@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}{% block title %}{{ doc.filename }} · TrustVault{% endblock %}{% block body %}
+<div class="doc-head"><div><h1>{{ doc.filename }}</h1><p class="mute">Your access: <strong>{{ 'Owner' if level == 'owner' else ('Administrator' if level == 'admin' else ('View and download' if level == 'download' else 'View only')) }}</strong> · Malware scan: {{ m.scan_badge(doc.scan_status, doc.quarantined) }}</p></div>
+<div class="actions">{% if can_download %}<a class="btn btn-emerald" href="/documents/{{ doc.id }}/download">Download</a>{% endif %}{% if can_manage %}<a class="btn btn-quiet" href="/documents/{{ doc.id }}/access">Manage access</a>{% endif %}</div></div>
+{% if doc.quarantined or doc.scan_status == 'INFECTED' %}
+<div class="notice" data-k="bad" role="alert"><strong>Quarantined:</strong> Malware scanning flagged this file ({{ doc.scan_detail or 'threat detected' }}). Preview and download are permanently blocked.</div>
+{% elif doc.scan_status == 'FAILED' %}
+<div class="notice" data-k="warn" role="alert"><strong>Scanner unavailable:</strong> Malware scanning could not complete ({{ doc.scan_detail or 'scanner unreachable' }}). Downloads and previews remain blocked until scanning succeeds.
+{% if can_manage and clamav_enabled %}<form method="post" action="/documents/{{ doc.id }}/rescan" class="panel-gap-sm"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-quiet btn-sm">Retry malware scan</button></form>{% endif %}</div>
+{% elif doc.scan_status == 'PENDING' %}
+<div class="notice" data-k="warn" role="status">This document is pending malware scanning. Downloads and previews are blocked until scanning finishes.</div>
+{% elif clamav_enabled and doc.scan_status != 'CLEAN' %}
+<div class="notice" data-k="warn" role="status">This document has not been scanned since ClamAV scanning was enabled.
+{% if can_manage %}<form method="post" action="/documents/{{ doc.id }}/rescan" class="panel-gap-sm"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-quiet btn-sm">Run malware scan</button></form>{% endif %}</div>
+{% endif %}
+{% if not can_download and level != 'admin' and not doc.quarantined and doc.scan_status not in ('INFECTED','FAILED','PENDING') %}<div class="notice" data-k="warn">Your permission does not include downloading this file.</div>{% endif %}
+{% if can_preview %}<section class="panel" aria-label="Preview">{% if doc.mime.startswith('image/') %}<img class="preview" src="/documents/{{ doc.id }}/preview" alt="Preview of {{ doc.filename }}">{% else %}<iframe class="preview" src="/documents/{{ doc.id }}/preview" title="Preview of {{ doc.filename }}"></iframe>{% endif %}
+<p class="mute small panel-gap-sm">Preview blank or not loading? <a href="/documents/{{ doc.id }}/preview" target="_blank" rel="noopener">Open it in its own tab</a>. Each time it is served counts as a view.</p></section>
+{% elif level in ('owner','view','download') and not doc.quarantined and doc.scan_status not in ('INFECTED','FAILED','PENDING') %}<div class="notice" data-k="warn">This file type has no safe inline preview.{% if can_download %} Download it to open it.{% endif %}</div>{% endif %}
+{% include "_passport.html" %}
+{% if can_manage %}
+<section class="panel" aria-labelledby="ev-h"><h2 id="ev-h">Activity on this document</h2>{% include "events.html" %}</section>
+<section class="panel" aria-labelledby="del-h"><h2 id="del-h">Delete</h2><details class="confirm"><summary>Delete this document permanently</summary>
+<p>The file's contents are destroyed and everyone's access ends. The audit history stays.</p>
+<form method="post" action="/documents/{{ doc.id }}/delete"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-danger">Delete permanently</button></form></details></section>
+{% endif %}{% endblock %}

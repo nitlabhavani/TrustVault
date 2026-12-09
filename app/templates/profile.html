@@ -1,0 +1,55 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}{% block title %}My profile · TrustVault{% endblock %}{% block body %}
+<div class="page-head"><h1>My profile</h1><p class="lead">Account identity, role status, session provenance and two-factor authentication.</p></div>
+{% if saved == '2fa_disabled' %}<div class="notice" data-k="warn" role="status">Two-factor authentication was disabled.</div>{% endif %}
+<section class="panel">
+  <div class="panel-head"><h2>Account summary</h2>{{ m.badge('ok' if user.role == 'admin' else 'info', 'Administrator' if user.role == 'admin' else 'Standard user') }}</div>
+  <div class="wrap panel-gap"><table class="kv"><tbody>
+    <tr><th scope="row">Email</th><td>{{ user.email }}</td></tr>
+    <tr><th scope="row">Role</th><td>{{ 'Administrator' if user.role == 'admin' else 'Standard user' }}</td></tr>
+    <tr><th scope="row">Member since</th><td>{{ user.created_at|dt }}</td></tr>
+    <tr><th scope="row">This session started</th><td>{{ auth.session.created_at|dt if auth.session.created_at else 'not recorded' }}</td></tr>
+    <tr><th scope="row">Previous sign-in</th><td>{{ previous_login[:19].replace('T', ' ') ~ ' UTC' if previous_login else 'None before this one' }}</td></tr>
+    <tr><th scope="row">Documents owned</th><td><a href="/documents">{{ owned }}</a></td></tr>
+  </tbody></table></div>
+  <p class="mute small panel-gap">To change your password or sign out other devices, open <a href="/settings">Security settings</a>. Review sign-in history in <a href="/security/logins">Login activity</a>.</p>
+</section>
+
+<section class="panel" aria-labelledby="tfa-h">
+  <div class="panel-head"><h2 id="tfa-h">Two-Factor Authentication (Email OTP)</h2>{{ m.badge('ok', 'Enabled') if user.two_factor_enabled else m.badge('warn', 'Disabled') }}</div>
+  <p class="mute">Requires a single-use 6-digit email verification code (or single-use recovery code) before completing sign-in.</p>
+  {% if twofa_error %}<div class="notice panel-gap-sm" data-k="bad" role="alert">{{ twofa_error }}</div>{% endif %}
+  {% if twofa_saved == 'enabled' %}<div class="notice panel-gap-sm" data-k="ok" role="status">Two-factor authentication is now active.</div>{% elif twofa_saved == 'regenerated' %}<div class="notice panel-gap-sm" data-k="ok" role="status">New recovery codes generated. Previous unused codes are now invalid.</div>{% endif %}
+  {% if recovery_codes %}
+  <div class="notice panel-gap-sm" data-k="warn">
+    <strong>Save these single-use recovery codes offline now. They will not be shown again:</strong>
+    <ul class="code-grid">{% for c in recovery_codes %}<li><code>{{ c }}</code></li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+
+  {% if user.two_factor_enabled %}
+  <p class="small panel-gap-sm">Unused recovery codes remaining: <strong>{{ remaining_codes }}</strong></p>
+  <div class="cols panel-gap-sm">
+    <form method="post" action="/profile/2fa/recovery-codes" class="panel panel-sub"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <h3>Regenerate recovery codes</h3>
+      <div class="field panel-gap-sm"><label for="rc_pw">Current password</label><input id="rc_pw" name="current_password" type="password" autocomplete="current-password" required></div>
+      <button class="btn-quiet">Regenerate codes</button>
+    </form>
+    <form method="post" action="/profile/2fa/disable" class="panel panel-sub"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <h3>Disable 2FA</h3>
+      <div class="field panel-gap-sm"><label for="dis_pw">Current password</label><input id="dis_pw" name="current_password" type="password" autocomplete="current-password" required></div>
+      <button class="btn-danger">Disable two-factor auth</button>
+    </form>
+  </div>
+  {% elif pending_2fa %}
+  <form method="post" action="/profile/2fa/confirm" class="row panel-gap-sm"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field field-grow"><label for="setup_otp">Enter the 6-digit verification code sent to {{ user.email }}</label><input id="setup_otp" name="otp" type="text" autocomplete="one-time-code" placeholder="123456" required></div>
+    <button class="btn-emerald">Verify and enable 2FA</button>
+  </form>
+  {% else %}
+  {% if not smtp_ready %}<div class="notice panel-gap-sm" data-k="warn">SMTP email delivery is not configured on this server. Configure <code>SMTP_HOST</code> before enabling email 2FA in production.</div>{% endif %}
+  <form method="post" action="/profile/2fa/start" class="row panel-gap-sm"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field field-grow"><label for="en_pw">Confirm current password to start 2FA setup</label><input id="en_pw" name="current_password" type="password" autocomplete="current-password" required></div>
+    <button class="btn-emerald">Enable two-factor auth</button>
+  </form>
+  {% endif %}
+</section>{% endblock %}

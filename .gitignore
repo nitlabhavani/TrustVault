@@ -1,0 +1,27 @@
+# bytecode and caches
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.coverage
+htmlcov/
+# local databases, logs, and environments
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite3
+*.log
+.venv/
+venv/
+# IDE and OS temporary files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+# secrets: never commit real values (the template .env.example IS committed)
+.env
+.env.*
+!.env.example

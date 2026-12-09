@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}{% block title %}Shared with me · TrustVault{% endblock %}{% block body %}
+<div class="page-head"><h1>Shared with me</h1><p class="lead">Documents other people have given you access to, at the level they chose. Access ends the moment the owner revokes it.</p></div>
+<section class="panel" aria-labelledby="shared-h"><div class="panel-head"><h2 id="shared-h">Active grants</h2>{% if rows %}<span class="mute small">{{ rows|length }} item{{ '' if rows|length == 1 else 's' }}</span>{% endif %}</div>
+{% if rows %}<div class="wrap"><table><thead><tr><th scope="col">Name</th><th scope="col">Owner</th><th scope="col">My permission</th><th scope="col">Expires</th><th scope="col">Shared</th></tr></thead><tbody>
+{% for d, g, owner in rows %}<tr><td><a href="/documents/{{ d.id }}">{{ d.filename }}</a></td><td>{{ owner }}</td>
+<td>{{ m.badge('info', 'View only') if g.level == 'view' else m.badge('ok', 'View and download') }}</td><td>{{ g.expires_at|dt if g.expires_at else 'No expiry' }}</td><td>{{ g.created_at|dt }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}{{ m.empty('Nothing has been shared with you', 'When someone shares a document with this account it will appear here.') }}{% endif %}</section>{% endblock %}

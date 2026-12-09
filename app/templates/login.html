@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}Sign in · TrustVault{% endblock %}{% block body %}
+<p class="auth-back"><a href="/">← Back to TrustVault</a></p>
+<div class="auth-brand"><span class="brand-mark" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/></svg></span><span>TrustVault</span></div>
+<div class="auth-card">
+  <h1>Sign in</h1>
+  <p class="mute">Documents shared with proof of who saw what.</p>
+  {% if created %}<div class="notice" data-k="ok">Account created. Sign in to continue.</div>{% endif %}
+  {% if error %}<div class="notice" data-k="bad" role="alert">{{ error }}</div>{% endif %}
+  <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" placeholder="you@company.example" required></div>
+    <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+    <button class="btn-emerald btn-block">Sign in</button>
+  </form>
+</div>
+<p class="mute small auth-foot">New here? <a href="/signup">Create an account</a></p>{% endblock %}

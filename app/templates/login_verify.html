@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Verify sign-in · TrustVault{% endblock %}{% block body %}
+<p class="auth-back"><a href="/login">← Back to sign-in</a></p>
+<div class="auth-brand"><span class="brand-mark" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/></svg></span><span>TrustVault</span></div>
+<div class="auth-card">
+  <h1>Two-factor verification</h1>
+  <p class="mute">Enter the 6-digit verification code sent to your email address, or one of your single-use recovery codes.</p>
+  {% if resent %}<div class="notice" data-k="ok" role="status">A fresh verification code was sent. Previous codes are no longer valid.</div>{% endif %}
+  {% if error %}<div class="notice" data-k="bad" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" action="/login/verify"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label for="code">Verification code or recovery code</label><input id="code" name="code" type="text" autocomplete="one-time-code" placeholder="123456 or XXXX-XXXX" required></div>
+    <p class="mute small">Attempts remaining: {{ attempts_left }}</p>
+    <button class="btn-emerald btn-block panel-gap-sm">Verify and sign in</button>
+  </form>
+  <form method="post" action="/login/verify/resend" class="panel-gap-sm"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-quiet btn-block">Resend email code</button></form>
+</div>
+{% endblock %}

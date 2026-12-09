@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}{% block title %}Login activity · TrustVault{% endblock %}{% block body %}
+<div class="page-head page-head--split">
+  <div><h1>Login activity</h1><p class="lead">Recent sign-in attempts, lockouts and unusual device or IP alerts for your account.</p></div>
+  <div class="actions"><a class="btn btn-quiet" href="/settings">Security settings</a><a class="btn btn-quiet" href="/profile">2FA settings</a></div>
+</div>
+<section class="panel" aria-labelledby="la-h"><h2 id="la-h">Authentication history</h2>
+{% if events %}
+<div class="wrap panel-gap-sm"><table><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Event</th><th scope="col">IP address</th><th scope="col">Device / User-Agent</th><th scope="col">Status</th><th scope="col">Details</th></tr></thead><tbody>
+{% for e in events %}
+<tr>
+  <td>{{ e.created_at|dt }}</td>
+  <td>{{ e.event_type.replace('_', ' ') }}</td>
+  <td><span class="mono">{{ e.ip_address }}</span></td>
+  <td class="small mute">{{ e.user_agent or '—' }}</td>
+  <td>{% if e.suspicious %}{{ m.badge('bad', 'Suspicious') }}{% elif e.event_type == 'login_success' %}{{ m.badge('ok', 'Verified') }}{% else %}{{ m.badge('warn', 'Failed') }}{% endif %}</td>
+  <td class="small">{{ e.reason }}</td>
+</tr>
+{% endfor %}</tbody></table></div>
+{% else %}{{ m.empty('No login activity recorded yet', 'Successful and failed sign-in attempts will appear here.') }}{% endif %}
+</section>{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}{% block title %}Security notifications · TrustVault{% endblock %}{% block body %}
+<div class="page-head page-head--split">
+  <div><h1>Security notifications</h1><p class="lead">Real-time account alerts, document access notifications and malware warnings for your account.</p></div>
+  <div class="actions">
+    <a class="btn btn-quiet" href="{{ '/notifications' if unread_only else '/notifications?filter=unread' }}">{{ 'Show all' if unread_only else 'Unread only' }}</a>
+    {% if unread_count %}<form method="post" action="/notifications/read-all"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-emerald">Mark all read</button></form>{% endif %}
+  </div>
+</div>
+
+<section class="panel" aria-labelledby="notif-h"><div class="panel-head"><h2 id="notif-h">{{ 'Unread alerts' if unread_only else 'Notification history' }}</h2><span class="mute small">{{ unread_count }} unread</span></div>
+{% if items %}
+<ul class="notif-list panel-gap-sm">
+{% for n in items %}
+  <li class="notif-item {{ 'notif-item--unread' if not n.read_at else '' }}">
+    <div class="notif-main">
+      <div class="notif-top">
+        {{ m.badge('bad' if n.severity == 'alert' else ('warn' if n.severity == 'warn' else 'info'), n.event_type.replace('_', ' ')) }}
+        <strong>{{ n.title }}</strong>
+        {% if not n.read_at %}<span class="badge" data-k="ok">Unread</span>{% endif %}
+      </div>
+      <p>{{ n.message }}</p>
+      <p class="mute small">{{ n.created_at|dt }}{% if n.document_id %} · <a href="/documents/{{ n.document_id }}">View document</a>{% endif %}</p>
+    </div>
+    {% if not n.read_at %}
+    <form method="post" action="/notifications/{{ n.id }}/read"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-quiet btn-sm">Mark read</button></form>
+    {% endif %}
+  </li>
+{% endfor %}
+</ul>
+{% else %}{{ m.empty('No notifications', 'Security alerts, shared documents and login notices appear here.') }}{% endif %}
+</section>{% endblock %}

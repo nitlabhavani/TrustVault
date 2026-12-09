@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}{% block title %}Security settings · TrustVault{% endblock %}{% block body %}
+<div class="page-head"><h1>Security settings</h1><p class="lead">Your password, your signed-in devices, and what protects this account.</p></div>
+{% if saved == 'password' %}<div class="notice" data-k="ok" role="status">Password changed. Your other sessions were signed out.</div>{% elif saved == 'sessions' %}<div class="notice" data-k="ok" role="status">Other sessions signed out.</div>{% endif %}
+<div class="cols">
+<section class="panel" aria-labelledby="pw-h"><h2 id="pw-h">Change password</h2>
+{% if pw_error %}<div class="notice" data-k="bad" role="alert">{{ pw_error }}</div>{% endif %}
+<form method="post" action="/settings/password"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="field"><label for="current">Current password</label><input id="current" name="current" type="password" autocomplete="current-password" required></div>
+<div class="field"><label for="new">New password (at least 10 characters)</label><input id="new" name="new" type="password" minlength="10" autocomplete="new-password" required></div>
+<div class="field"><label for="confirm">Repeat new password</label><input id="confirm" name="confirm" type="password" minlength="10" autocomplete="new-password" required></div>
+<button class="btn-emerald">Change password</button></form></section>
+<section class="panel" aria-labelledby="ses-h"><h2 id="ses-h">Signed-in sessions</h2>
+<div class="wrap"><table><thead><tr><th scope="col">Started</th><th scope="col">Last active</th><th scope="col"><span class="sr">This device</span></th></tr></thead><tbody>
+{% for s in sessions %}<tr><td>{{ s.created_at|dt }}</td><td>{{ s.last_seen|dt }}</td><td>{% if s.token_hash == current_hash %}{{ m.badge('ok', 'This session') }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+{% if sessions|length > 1 %}<form method="post" action="/settings/sessions/revoke" class="panel-gap"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn-danger">Sign out all other sessions</button></form>
+{% else %}<p class="mute panel-gap-sm">This is your only active session.</p>{% endif %}</section>
+</div>
+<section class="panel panel-gap" aria-labelledby="prot-h"><div class="panel-head"><h2 id="prot-h">How this account is protected</h2><div class="actions"><a class="btn btn-quiet btn-sm" href="/profile">2FA settings</a><a class="btn btn-quiet btn-sm" href="/security/logins">Login activity</a></div></div>
+<div class="wrap"><table class="kv"><tbody>
+<tr><th scope="row">Two-factor auth</th><td>{{ m.badge('ok', 'Email OTP enabled') if user.two_factor_enabled else m.badge('warn', 'Disabled') }}</td></tr>
+<tr><th scope="row">Session lifetime</th><td>{{ cfg.SESSION_HOURS }} hours, or {{ cfg.IDLE_MINUTES }} minutes without activity</td></tr>
+<tr><th scope="row">Failed sign-ins</th><td>The account locks for {{ cfg.LOCK_MIN }} minutes after {{ cfg.MAX_FAILS }} wrong passwords</td></tr>
+<tr><th scope="row">Password storage</th><td>Argon2 hash. The password itself is never stored.</td></tr>
+<tr><th scope="row">Session cookie</th><td>HttpOnly, SameSite=Lax{{ ', Secure' if cfg.secure_cookies() else ' (Secure is off in development mode)' }}</td></tr></tbody></table></div></section>
+<section class="panel" aria-labelledby="acc-h"><h2 id="acc-h">Recent account activity</h2>{% set events = activity %}{% include "events.html" %}</section>{% endblock %}

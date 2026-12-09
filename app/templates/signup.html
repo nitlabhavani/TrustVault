@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}Create account · TrustVault{% endblock %}{% block body %}
+<p class="auth-back"><a href="/">← Back to TrustVault</a></p>
+<div class="auth-brand"><span class="brand-mark" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/></svg></span><span>TrustVault</span></div>
+<div class="auth-card">
+  <h1>Create account</h1>
+  <p class="mute">Everything you upload stays private until you share it.</p>
+  {% if error %}<div class="notice" data-k="bad" role="alert">{{ error }}</div>{% endif %}
+  <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" placeholder="you@company.example" required></div>
+    <div class="field"><label for="password">Password (at least 10 characters)</label><input id="password" name="password" type="password" minlength="10" autocomplete="new-password" required></div>
+    <button class="btn-emerald btn-block">Create account</button>
+  </form>
+</div>
+<p class="mute small auth-foot">Already registered? <a href="/login">Sign in</a></p>{% endblock %}

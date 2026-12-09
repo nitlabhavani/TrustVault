@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}{% block title %}My documents · TrustVault{% endblock %}{% block body %}
+<div class="page-head"><h1>My documents</h1><p class="lead">Files you own. Each one is fingerprinted with SHA-256 and private until you share it.</p></div>
+<form class="panel upload-panel" method="post" action="/documents" enctype="multipart/form-data">
+  <div class="panel-head"><h2>Upload and fingerprint</h2><div class="actions"><span class="badge" data-k="info">10 MB max · Private by default</span>{{ m.badge('ok', 'ClamAV scanning active') if clamav_enabled else m.badge('warn', 'ClamAV scanner off') }}</div></div>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="row panel-gap">
+    <div class="field field-grow"><label for="file">Choose a file (PDF, image, text or binary up to 10 MB)</label><input id="file" type="file" name="file" required></div>
+    <button class="btn-emerald">Upload and fingerprint</button>
+  </div>
+</form>
+<section class="panel" aria-labelledby="own-h"><div class="panel-head"><h2 id="own-h">Owned by me</h2>{% if owned %}<span class="mute small">{{ owned|length }} document{{ '' if owned|length == 1 else 's' }}</span>{% endif %}</div>
+{% if owned %}<div class="wrap"><table><caption class="sr">{{ owned|length }} document{{ '' if owned|length == 1 else 's' }}</caption>
+<thead><tr><th scope="col">Name</th><th scope="col">Size</th><th scope="col">Uploaded</th><th scope="col">Integrity</th><th scope="col">Malware scan</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
+{% for d in owned %}<tr><td><a href="/documents/{{ d.id }}">{{ d.filename }}</a></td><td>{{ d.size|filesize }}</td><td>{{ d.created_at|dt }}</td><td>{{ m.integrity_badge(d.integrity_status) }}</td><td>{{ m.scan_badge(d.scan_status, d.quarantined) }}</td><td><a class="btn btn-quiet btn-sm" href="/documents/{{ d.id }}/access">Manage access</a></td></tr>{% endfor %}</tbody></table></div>
+{% else %}{{ m.empty('You have not uploaded anything', 'Upload a file above. It will be private to you until you choose to share it.') }}{% endif %}</section>{% endblock %}

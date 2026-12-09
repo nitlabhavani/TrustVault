@@ -1,0 +1,60 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}{% block title %}Overview · TrustVault{% endblock %}{% block body %}
+<div class="page-head page-head--split">
+  <div><h1>Overview</h1><p class="lead">What you own, who can reach it, and whether anything has been tampered with.</p></div>
+  <div class="actions"><a class="btn btn-emerald" href="/documents">Upload document</a><a class="btn btn-quiet" href="/access">Manage access</a></div>
+</div>
+
+<section class="seal" data-tone="{{ s.tone }}" aria-labelledby="seal-h">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{% if s.tone == 'bad' %}<path d="M12 3.5l9.5 16.5h-19L12 3.5z"/><path d="M12 10v4.5M12 17.5v.01"/>
+{% elif s.tone == 'warn' %}<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z"/><path d="M12 8.5v4.5M12 16v.01"/>
+{% elif s.tone == 'good' %}<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/>
+{% else %}<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z"/>{% endif %}</svg>
+<div><h2 class="seal-title" id="seal-h">{{ s.headline }}</h2>
+{% if s.owned %}<p class="seal-sub">A document's fingerprint is recomputed from its stored bytes each time someone opens it. A mismatch blocks access and is written to the audit trail.</p>
+{% set ig = s.integrity %}
+<div class="segbar"><svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="{{ ig.ok }} verified, {{ ig.unverified }} not yet re-checked, {{ ig.failed }} failed">
+<rect class="seg-ok" x="0" y="0" width="{{ ig.ok * 100 / s.owned }}" height="6"/><rect class="seg-un" x="{{ ig.ok * 100 / s.owned }}" y="0" width="{{ ig.unverified * 100 / s.owned }}" height="6"/><rect class="seg-bad" x="{{ (ig.ok + ig.unverified) * 100 / s.owned }}" y="0" width="{{ ig.failed * 100 / s.owned }}" height="6"/></svg></div>
+<div class="legend"><span class="l-ok">{{ ig.ok }} verified</span><span class="l-un">{{ ig.unverified }} not yet re-checked</span><span class="l-bad">{{ ig.failed }} failed</span></div>
+{% else %}<p class="seal-sub">Upload a file and it gets a SHA-256 fingerprint and stays private until you share it.</p><p><a class="btn btn-emerald" href="/documents">Upload a document</a></p>{% endif %}
+{% for id, name in s.failed_docs %}<p class="bad"><a href="/documents/{{ id }}">{{ name }}</a> no longer matches its fingerprint and is blocked.</p>{% endfor %}</div></section>
+
+<dl class="figures">
+<div class="figure"><dt>Documents I own</dt><dd><a href="/documents">{{ s.owned }}</a></dd></div>
+<div class="figure"><dt>Shared with me</dt><dd><a href="/shared">{{ s.shared }}</a></dd></div>
+<div class="figure"><dt>Active grants</dt><dd><a href="/access">{{ s.active_given }}</a></dd><span class="note">on documents I own</span></div>
+<div class="figure"><dt>Revoked grants</dt><dd>{{ s.revoked }}</dd><span class="note">explicitly revoked by an owner or admin</span></div>
+<div class="figure"><dt>Successful views</dt><dd>{{ s.views }}</dd><span class="note">of my documents, by anyone</span></div>
+<div class="figure"><dt>Successful downloads</dt><dd>{{ s.downloads }}</dd><span class="note">of my documents, by anyone</span></div>
+</dl>
+
+<div class="cols">
+<section class="panel" aria-labelledby="act-h"><h2 id="act-h">Activity, last 14 days</h2>
+{% if s.series_total %}{% set mx = s.series_max %}
+<svg class="spark" viewBox="0 0 280 96" role="img" aria-label="Events per day over the last 14 days, {{ s.series_total }} in total">
+{% for day, n in s.series %}{% set h = (n * 62 / mx) if n else 2 %}<rect class="{{ 'bar' if n else 'bar0' }}" x="{{ loop.index0 * 20 }}" y="{{ 74 - h }}" width="16" height="{{ h }}" rx="2"><title>{{ day }}: {{ n }} event{{ '' if n == 1 else 's' }}</title></rect>{% endfor %}
+<text x="0" y="92">{{ s.series[0][0][5:] }}</text><text x="280" y="92" text-anchor="end">{{ s.series[-1][0][5:] }}</text></svg>
+<p class="mute small">{{ s.series_total }} audit events {{ 'across the whole system' if s.admin else 'on documents you own' }}.</p>
+{% else %}{{ m.empty('No activity in the last 14 days', 'Events appear here once documents are uploaded, shared or opened.') }}{% endif %}</section>
+
+<section class="panel" aria-labelledby="att-h"><div class="panel-head"><h2 id="att-h">Needs attention</h2><a href="/notifications">Security alerts{% if unread_count %} ({{ unread_count }}){% endif %}</a></div>
+{% if s.failed_docs or s.expiring %}
+{% for id, name in s.failed_docs %}<p>{{ m.badge('bad', 'Integrity') }} <a href="/documents/{{ id }}">{{ name }}</a> failed its fingerprint check.</p>{% endfor %}
+{% for g, name, email in s.expiring %}<p>{{ m.badge('warn', 'Expiring') }} {{ email }} loses access to <a href="/documents/{{ g.document_id }}/access">{{ name }}</a> on {{ g.expires_at|dt }}.</p>{% endfor %}
+{% else %}<p class="mute">Nothing. No failed integrity checks and no grants expiring within 7 days.</p>{% endif %}
+{% if alerts %}
+<div class="panel-gap-sm">{% for a in alerts %}<p>{{ m.badge('bad' if a.severity == 'alert' else ('warn' if a.severity == 'warn' else 'info'), a.event_type.replace('_', ' ')) }} <strong>{{ a.title }}:</strong> {{ a.message }}</p>{% endfor %}</div>
+{% endif %}</section>
+</div>
+
+<section class="panel panel-gap" aria-labelledby="chain-h"><h2 id="chain-h">Audit chain</h2>
+{% if s.chain %}{% set v = s.chain.v %}
+<p>{% if v.ok %}{{ m.badge('ok', 'Valid') }}{% else %}{{ m.badge('bad', 'Tampering detected') }}{% endif %}
+{{ v.checked }} events verified, latest sequence #{{ v.head.seq }}.
+{% if s.chain.last_checkpoint %}Last checkpoint #{{ s.chain.last_checkpoint.id }} {{ 'matches the chain' if s.chain.last_checkpoint.status == 'ok' else 'DOES NOT match the chain' }}.{% else %}No checkpoint has been created yet.{% endif %}
+<a href="/audit/integrity">Open the Integrity Center</a></p>
+{% else %}<p class="mute">The full chain is verified by administrators. Your own activity is on the <a href="/audit">Evidence timeline</a>.</p>{% endif %}</section>
+
+<section class="panel" aria-labelledby="rec-h"><div class="panel-head"><h2 id="rec-h">Recent security events</h2><a href="/audit">Full timeline</a></div>
+{% set events = s.recent %}{% include "events.html" %}</section>
+{% endblock %}

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><title>{% block title %}TrustVault{% endblock %}</title>
+<link rel="stylesheet" href="/static/trustvault.css?v=4"></head>
+<body class="{{ 'page-landing' if landing else ('page-app' if user else 'page-auth') }}"><a class="skip" href="#main">Skip to content</a>
+{% set path = request.url.path if request else '' %}
+<div class="shell {{ '' if user else ('shell--landing' if landing else 'shell--anon') }}">
+{% if user %}
+<header class="rail">
+  <div class="rail-head">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/></svg></span>
+      <span class="brand-text"><strong>TrustVault</strong><span class="brand-sub">Security Console</span></span>
+    </a>
+    <a class="bell-link" href="/notifications" aria-label="Security notifications ({{ unread_count }} unread)">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+      {% if unread_count %}<span class="bell-badge">{{ unread_count }}</span>{% endif %}
+    </a>
+  </div>
+  <nav aria-label="Main"><ul class="nav">
+    <li><a href="/" {% if path == '/' %}aria-current="page"{% endif %}><span class="nav-ic-box" aria-hidden="true"><svg class="nav-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span><span>Overview</span></a></li>
+    <li><a href="/documents" {% if path == '/documents' or (path.startswith('/documents/') and not path.endswith('/access')) %}aria-current="page"{% endif %}><span class="nav-ic-box" aria-hidden="true"><svg class="nav-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 15h6"/><path d="M9 11h2"/></svg></span><span>My Documents</span></a></li>
+    <li><a href="/shared" {% if path == '/shared' %}aria-current="page"{% endif %}><span class="nav-ic-box" aria-hidden="true"><svg class="nav-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span>Shared with Me</span></a></li>
+    <li><a href="/access" {% if path == '/access' or path.endswith('/access') %}aria-current="page"{% endif %}><span class="nav-ic-box" aria-hidden="true"><svg class="nav-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span><span>Manage Access</span></a></li>
+    <li><a href="/audit" {% if path == '/audit' %}aria-current="page"{% endif %}><span class="nav-ic-box" aria-hidden="true"><svg class="nav-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/></svg></span><span>Activity / Audit Logs</span></a></li>
+    {% if user.role == 'admin' %}<li><a href="/audit/integrity" {% if path.startswith('/audit/integrity') %}aria-current="page"{% endif %}><span class="nav-ic-box" aria-hidden="true"><svg class="nav-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg></span><span>Audit Integrity</span></a></li>{% endif %}
+    <li><a href="/settings" {% if path.startswith('/settings') %}aria-current="page"{% endif %}><span class="nav-ic-box" aria-hidden="true"><svg class="nav-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span>Security</span></a></li>
+    <li><a href="/security/logins" {% if path.startswith('/security/logins') %}aria-current="page"{% endif %}><span class="nav-ic-box" aria-hidden="true"><svg class="nav-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span><span>Login Activity</span></a></li>
+    <li><a href="/notifications" {% if path.startswith('/notifications') %}aria-current="page"{% endif %}><span class="nav-ic-box" aria-hidden="true"><svg class="nav-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span><span>Alerts{% if unread_count %} ({{ unread_count }}){% endif %}</span></a></li>
+    <li><a href="/profile" {% if path == '/profile' %}aria-current="page"{% endif %}><span class="nav-ic-box" aria-hidden="true"><svg class="nav-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg></span><span>Profile</span></a></li>
+  </ul></nav>
+  <div class="me">
+    <div class="me-meta"><strong>{{ user.email }}</strong><span class="me-role">{{ 'Administrator' if user.role == 'admin' else 'Verified member' }}</span></div>
+    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="rail-logout"><span class="nav-ic-box" aria-hidden="true"><svg class="nav-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></span><span>Logout</span></button></form>
+  </div>
+</header>
+{% endif %}
+<main class="{{ 'main-landing' if landing else 'main' }}" id="main">{% block body %}{% endblock %}</main>
+</div></body></html>
