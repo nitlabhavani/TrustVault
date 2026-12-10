@@ -1,8 +1,10 @@
 """Email delivery for 2FA OTPs via SMTP or Brevo HTTP API; never logs OTP codes or credentials."""
 from collections import deque
 from email.message import EmailMessage
+import http.client
 import json
 import logging
+import re
 import smtplib
 import ssl
 import urllib.error
@@ -10,7 +12,35 @@ import urllib.request
 from . import config
 
 logger = logging.getLogger("trustvault.mailer")
+if not logger.handlers:
+    _handler = logging.StreamHandler()
+    _handler.setFormatter(logging.Formatter("%(levelname)s [%(name)s] %(message)s"))
+    logger.addHandler(_handler)
+logger.setLevel(logging.INFO)
+
 BREVO_API_URL = "https://api.brevo.com/v3/smtp/email"
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_KEY_RE = re.compile(r"(?:xkeysib-[A-Za-z0-9_-]+|Bearer\s+[A-Za-z0-9._-]+)", re.IGNORECASE)
+_OTP_RE = re.compile(r"\b\d{6,}\b")
+
+
+def _sanitize_error_detail(raw: bytes | str) -> str:
+    text = raw.decode("utf-8", errors="replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
+    text = text.strip()
+    if text.startswith("{"):
+        try:
+            data = json.loads(text)
+            if isinstance(data, dict):
+                parts = [f"{k}={data[k]}" for k in ("code", "message") if data.get(k) is not None]
+                if parts:
+                    text = " ".join(parts)
+        except ValueError:
+            pass
+    text = _EMAIL_RE.sub("[redacted-email]", text)
+    text = _KEY_RE.sub("[redacted-key]", text)
+    text = _OTP_RE.sub("[redacted-num]", text)
+    text = re.sub(r"[\r\n\t]+", " ", text).strip()
+    return text[:240] or "no-detail"
 
 # In-memory outbox populated ONLY in development/test when the active provider is unconfigured.
 DEV_OUTBOX: deque[dict] = deque(maxlen=50)
@@ -92,21 +122,38 @@ def _send_via_brevo(recipient: str, subject: str, body: str, *, purpose: str) ->
             "api-key": cfg["api_key"],
             "content-type": "application/json",
             "accept": "application/json",
+            "User-Agent": "TrustVault-Mailer/1.0",
         },
         method="POST",
     )
+    logger.info("Brevo API request attempted endpoint=%s purpose=%s timeout=%s", BREVO_API_URL, purpose, 10)
     try:
         with urllib.request.urlopen(req, timeout=10, context=ssl.create_default_context()) as resp:
+            logger.info("Brevo API response status=%s purpose=%s", resp.status, purpose)
             if not (200 <= resp.status < 300):
-                logger.error("Brevo delivery failed purpose=%s status=%s", purpose, resp.status)
+                raw_resp = resp.read(1024) if hasattr(resp, "read") else b""
+                logger.error(
+                    "Brevo delivery failed purpose=%s status=%s detail=%s",
+                    purpose, resp.status, _sanitize_error_detail(raw_resp),
+                )
                 raise MailDeliveryError("Unable to deliver verification email.")
     except urllib.error.HTTPError as exc:
-        logger.error("Brevo delivery failed purpose=%s status=%s", purpose, exc.code)
+        try:
+            raw_err = exc.read(1024)
+        except Exception:
+            raw_err = b""
+        logger.error(
+            "Brevo API error status=%s purpose=%s detail=%s",
+            exc.code, purpose, _sanitize_error_detail(raw_err),
+        )
         if exc.code in (401, 403):
             raise MailDeliveryError("Unable to authenticate with the verification email service.") from exc
         raise MailDeliveryError("Unable to deliver verification email.") from exc
-    except (urllib.error.URLError, OSError) as exc:
-        logger.error("Brevo delivery failed purpose=%s exc=%s", purpose, type(exc).__name__)
+    except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
+        logger.error(
+            "Brevo delivery failed purpose=%s exc=%s detail=%s",
+            purpose, type(exc).__name__, _sanitize_error_detail(getattr(exc, "reason", exc)),
+        )
         raise MailDeliveryError("Unable to deliver verification email.") from exc
 
 
@@ -125,6 +172,7 @@ def send_otp(recipient: str, otp: str, *, purpose: str = "login") -> None:
         raise MailDeliveryError("Email provider configuration is invalid.")
 
     configured = config.brevo_configured() if provider == "brevo" else config.smtp_configured()
+    logger.info("Email delivery selected provider=%s configured=%s purpose=%s", provider, configured, purpose)
     if not configured:
         if config.is_dev():
             DEV_OUTBOX.append({"to": recipient, "subject": subject, "otp": otp, "purpose": purpose})

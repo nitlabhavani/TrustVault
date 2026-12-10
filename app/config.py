@@ -1,4 +1,5 @@
 """Environment-driven settings. Production is the DEFAULT: you must opt in to development mode."""
+from email.utils import parseaddr
 import os
 from pathlib import Path
 
@@ -85,19 +86,25 @@ def clamav_timeout() -> float:
     return float(os.environ.get("CLAMAV_TIMEOUT") or "10")
 
 
+def _clean_setting(raw: str | None) -> str:
+    return _parse_dotenv_value(raw or "")
+
+
 def email_provider() -> str:
-    return (os.environ.get("EMAIL_PROVIDER") or "").strip().lower() or "smtp"
+    return _clean_setting(os.environ.get("EMAIL_PROVIDER")).lower() or "smtp"
 
 
 def brevo_settings() -> dict:
-    sender_email = (
-        (os.environ.get("BREVO_FROM_EMAIL") or "").strip()
-        or (os.environ.get("SMTP_FROM_EMAIL") or "").strip()
-        or (os.environ.get("SMTP_FROM") or "").strip()
+    raw_sender = (
+        _clean_setting(os.environ.get("BREVO_FROM_EMAIL"))
+        or _clean_setting(os.environ.get("SMTP_FROM_EMAIL"))
+        or _clean_setting(os.environ.get("SMTP_FROM"))
     )
-    sender_name = (os.environ.get("BREVO_FROM_NAME") or "").strip() or "TrustVault"
+    parsed_name, parsed_email = parseaddr(raw_sender) if raw_sender else ("", "")
+    sender_email = parsed_email.strip() if "@" in parsed_email else raw_sender
+    sender_name = _clean_setting(os.environ.get("BREVO_FROM_NAME")) or parsed_name or "TrustVault"
     return {
-        "api_key": (os.environ.get("BREVO_API_KEY") or "").strip(),
+        "api_key": _clean_setting(os.environ.get("BREVO_API_KEY")),
         "sender_email": sender_email,
         "sender_name": sender_name,
     }

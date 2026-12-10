@@ -687,6 +687,81 @@ def test_brevo_email_delivery_and_safe_failure_handling(monkeypatch, caplog):
         mailer.send_otp("secret-recipient@example.com", "998877", purpose="login")
 
 
+def test_brevo_sanitized_logging_user_agent_and_no_smtp_fallback(monkeypatch, caplog):
+    import http.client
+    import io
+    import json
+    import urllib.error
+    import urllib.request
+
+    # Even if SMTP_HOST is configured, EMAIL_PROVIDER=brevo must never touch SMTP
+    def fail_smtp(*args, **kwargs):
+        raise AssertionError("SMTP must not be called when EMAIL_PROVIDER=brevo")
+
+    monkeypatch.setattr(smtplib, "SMTP", fail_smtp)
+    monkeypatch.setattr(smtplib, "SMTP_SSL", fail_smtp)
+    monkeypatch.setenv("SMTP_HOST", "smtp.blocked.invalid")
+    monkeypatch.setenv("EMAIL_PROVIDER", '"brevo"')
+    monkeypatch.setenv("BREVO_API_KEY", '"xkeysib-secret-quoted-key"')
+    monkeypatch.setenv("BREVO_FROM_EMAIL", "TrustVault Sender <verified-sender@example.com>")
+    monkeypatch.setenv("BREVO_FROM_NAME", "TrustVault")
+
+    seen_headers = {}
+
+    class OkResp:
+        status = 201
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+    def ok_urlopen(req, timeout=10, context=None):
+        seen_headers.update({k.lower(): v for k, v in req.header_items()})
+        body = json.loads(req.data.decode("utf-8"))
+        assert body["sender"] == {"name": "TrustVault", "email": "verified-sender@example.com"}
+        return OkResp()
+
+    monkeypatch.setattr(urllib.request, "urlopen", ok_urlopen)
+    with caplog.at_level("INFO", logger="trustvault.mailer"):
+        mailer.send_otp("alice@example.com", "445566", purpose="enable_2fa")
+
+    assert seen_headers.get("user-agent") == "TrustVault-Mailer/1.0"
+    assert seen_headers.get("api-key") == "xkeysib-secret-quoted-key"
+    assert "Email delivery selected provider=brevo configured=True" in caplog.text
+    assert "Brevo API request attempted" in caplog.text
+    assert "Brevo API response status=201" in caplog.text
+
+    # HTTP 400 error body is sanitized (no email/key/OTP leaked in logs)
+    caplog.clear()
+
+    def bad_request(req, timeout=10, context=None):
+        raw = b'{"code":"invalid_parameter","message":"sender verified-sender@example.com not valid for xkeysib-secret-quoted-key OTP 445566"}'
+        raise urllib.error.HTTPError(req.full_url, 400, "Bad Request", {}, io.BytesIO(raw))
+
+    monkeypatch.setattr(urllib.request, "urlopen", bad_request)
+    with caplog.at_level("INFO", logger="trustvault.mailer"):
+        with pytest.raises(mailer.MailDeliveryError, match="Unable to deliver verification email"):
+            mailer.send_otp("alice@example.com", "445566", purpose="enable_2fa")
+
+    assert "status=400" in caplog.text
+    assert "code=invalid_parameter" in caplog.text
+    assert "[redacted-email]" in caplog.text
+    assert "verified-sender@example.com" not in caplog.text
+    assert "alice@example.com" not in caplog.text
+    assert "xkeysib-secret-quoted-key" not in caplog.text
+    assert "445566" not in caplog.text
+
+    # http.client.HTTPException (e.g. RemoteDisconnected) is safely mapped to MailDeliveryError
+    def disconnected(req, timeout=10, context=None):
+        raise http.client.RemoteDisconnected("Remote end closed connection")
+
+    monkeypatch.setattr(urllib.request, "urlopen", disconnected)
+    with pytest.raises(mailer.MailDeliveryError, match="Unable to deliver verification email"):
+        mailer.send_otp("alice@example.com", "445566", purpose="login")
+
+
 def test_migration_v5_preserves_existing_data_and_audit_chain(tmp_path):
     import sqlalchemy as sa
     from migrations import runner
