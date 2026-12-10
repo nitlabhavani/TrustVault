@@ -129,5 +129,6 @@ def profile(request: Request, saved: str = "", auth=Depends(current_auth), db=De
     logins = [r for r in audit.fetch_account(db, u.id, 50) if r["action"] == "login"]
     return page(request, "profile.html", auth, owned=owned, saved=saved,
                 remaining_codes=twofa.remaining_recovery_codes(db, u.id),
-                smtp_ready=config.smtp_configured() or config.is_dev(),
+                smtp_ready=config.email_configured() or config.is_dev(),
+                email_provider=config.email_provider(),
                 previous_login=logins[1]["ts"] if len(logins) > 1 else None, total_logins=len(logins))

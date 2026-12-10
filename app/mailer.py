@@ -173,6 +173,9 @@ def send_otp(recipient: str, otp: str, *, purpose: str = "login") -> None:
 
     configured = config.brevo_configured() if provider == "brevo" else config.smtp_configured()
     logger.info("Email delivery selected provider=%s configured=%s purpose=%s", provider, configured, purpose)
+    if provider == "brevo" and config.brevo_settings()["api_key"] and not config.brevo_settings()["sender_email"]:
+        logger.warning("Brevo send aborted: missing sender email (purpose=%s)", purpose)
+        raise MailDeliveryError("Email sender configuration is incomplete.")
     if not configured:
         if config.is_dev():
             DEV_OUTBOX.append({"to": recipient, "subject": subject, "otp": otp, "purpose": purpose})

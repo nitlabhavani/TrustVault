@@ -762,6 +762,52 @@ def test_brevo_sanitized_logging_user_agent_and_no_smtp_fallback(monkeypatch, ca
         mailer.send_otp("alice@example.com", "445566", purpose="login")
 
 
+def test_profile_email_config_status_detection_brevo_and_smtp(alice, monkeypatch):
+    monkeypatch.setenv("ENV", "production")
+    monkeypatch.delenv("SMTP_HOST", raising=False)
+
+    # 1. Brevo fully configured without SMTP_HOST -> detected as configured; no warning banner or secret leak
+    monkeypatch.setenv("EMAIL_PROVIDER", "brevo")
+    monkeypatch.setenv("BREVO_API_KEY", "xkeysib-profile-secret-token")
+    monkeypatch.setenv("BREVO_FROM_EMAIL", "verified@example.com")
+    assert config.email_configured() is True
+    r_ok = alice.c.get("/profile")
+    assert r_ok.status_code == 200
+    assert "is not configured on this server" not in r_ok.text
+    assert "Configure <code>SMTP_HOST</code>" not in r_ok.text
+    assert "xkeysib-profile-secret-token" not in r_ok.text
+
+    # 2. Brevo missing BREVO_FROM_EMAIL -> detected as unconfigured with Brevo guidance (not SMTP_HOST)
+    monkeypatch.delenv("BREVO_FROM_EMAIL", raising=False)
+    monkeypatch.delenv("SMTP_FROM_EMAIL", raising=False)
+    monkeypatch.delenv("SMTP_FROM", raising=False)
+    assert config.email_configured() is False
+    r_no_sender = alice.c.get("/profile")
+    assert r_no_sender.status_code == 200
+    assert "Brevo email delivery is not configured on this server" in r_no_sender.text
+    assert "SMTP_HOST" not in r_no_sender.text
+
+    # 3. Brevo missing BREVO_API_KEY -> detected as unconfigured with Brevo guidance
+    monkeypatch.setenv("BREVO_API_KEY", "")
+    monkeypatch.setenv("BREVO_FROM_EMAIL", "verified@example.com")
+    assert config.email_configured() is False
+    r_no_key = alice.c.get("/profile")
+    assert r_no_key.status_code == 200
+    assert "Brevo email delivery is not configured on this server" in r_no_key.text
+
+    # 4. SMTP provider missing vs configured
+    monkeypatch.setenv("EMAIL_PROVIDER", "smtp")
+    assert config.email_configured() is False
+    r_smtp_missing = alice.c.get("/profile")
+    assert r_smtp_missing.status_code == 200
+    assert "SMTP email delivery is not configured on this server" in r_smtp_missing.text
+    monkeypatch.setenv("SMTP_HOST", "smtp.gmail.com")
+    assert config.email_configured() is True
+    r_smtp_ok = alice.c.get("/profile")
+    assert r_smtp_ok.status_code == 200
+    assert "is not configured on this server" not in r_smtp_ok.text
+
+
 def test_migration_v5_preserves_existing_data_and_audit_chain(tmp_path):
     import sqlalchemy as sa
     from migrations import runner

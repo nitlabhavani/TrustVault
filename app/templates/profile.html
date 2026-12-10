@@ -46,7 +46,13 @@
     <button class="btn-emerald">Verify and enable 2FA</button>
   </form>
   {% else %}
-  {% if not smtp_ready %}<div class="notice panel-gap-sm" data-k="warn">SMTP email delivery is not configured on this server. Configure <code>SMTP_HOST</code> before enabling email 2FA in production.</div>{% endif %}
+  {% if not smtp_ready %}
+    {% if email_provider == "brevo" %}
+    <div class="notice panel-gap-sm" data-k="warn">Brevo email delivery is not configured on this server. Configure <code>BREVO_API_KEY</code> and <code>BREVO_FROM_EMAIL</code> before enabling email 2FA in production.</div>
+    {% else %}
+    <div class="notice panel-gap-sm" data-k="warn">SMTP email delivery is not configured on this server. Configure <code>SMTP_HOST</code> before enabling email 2FA in production.</div>
+    {% endif %}
+  {% endif %}
   <form method="post" action="/profile/2fa/start" class="row panel-gap-sm"><input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="field field-grow"><label for="en_pw">Confirm current password to start 2FA setup</label><input id="en_pw" name="current_password" type="password" autocomplete="current-password" required></div>
     <button class="btn-emerald">Enable two-factor auth</button>

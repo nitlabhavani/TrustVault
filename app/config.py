@@ -111,7 +111,8 @@ def brevo_settings() -> dict:
 
 
 def brevo_configured() -> bool:
-    return bool(brevo_settings()["api_key"])
+    cfg = brevo_settings()
+    return bool(cfg["api_key"] and cfg["sender_email"])
 
 
 def email_configured() -> bool:

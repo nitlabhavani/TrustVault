@@ -377,7 +377,7 @@ app/            application code (see Architecture); templates/ and static/ (CSS
 migrations/     versioned migration runner
 scripts/        db_roles.sql (restricted DB role), smoke_walkthrough.py (black-box check of any running server),
                 check_docs.py (verifies the documents against the code)
-tests/          conftest.py + 8 test files, 198 test cases
+tests/          conftest.py + 8 test files, 199 test cases
 docs/           screenshots (from a seeded demo database, not real data)
 TESTING.md  THREATS.md  PROMPTS.md  README.md  .env.example  Procfile  requirements*.txt
 ```
