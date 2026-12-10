@@ -202,5 +202,22 @@ After the Render deploy finishes:
 - For Gmail SMTP, use `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USE_TLS=true`, your Gmail address for `SMTP_USERNAME` and `SMTP_FROM_EMAIL`, and your generated Google **App Password** for `SMTP_PASSWORD`.
 - `app/mailer.py` connects using `smtplib.SMTP` + `STARTTLS` (`SMTP_USE_TLS=true`, default port `587`) or `smtplib.SMTP_SSL` when `SMTP_PORT=465` and `SMTP_USE_TLS=true`.
 - **Important Render plan requirement:** Render blocks outbound SMTP ports (`25`, `465`, and `587`) on **Free** web services, which causes `TimeoutError`/`OSError` (`"Unable to deliver verification email."`) even when Gmail credentials are valid. A paid Render web instance (such as `starter` in `render.yaml`) is required for outbound SMTP on ports `587` or `465` (port `25` remains blocked on all plans).
-- In `ENV=development`/`test` with `SMTP_HOST` unset, OTP codes are stored in the in-memory `DEV_OUTBOX` (never written to application logs). In production (`ENV` unset), Email 2FA refuses setup/sending with HTTP `503` if `SMTP_HOST` is unset.
+- In `ENV=development`/`test` when the active email provider (`EMAIL_PROVIDER`) is unconfigured, OTP codes are stored in the in-memory `DEV_OUTBOX` (never written to application logs). In production (`ENV` unset), Email 2FA refuses setup/sending with HTTP `503` if the selected provider is unconfigured.
+
+---
+
+## 10. Backup and Recovery (PostgreSQL)
+
+Because TrustVault stores uploaded file bytes (`documents.content`), grants, user accounts, and the append-only audit chain in PostgreSQL, database backups protect both metadata and uploaded documents:
+
+- **Render Managed Backups:** Use a paid PostgreSQL plan (`basic-256mb` or higher) and verify automated backups are enabled in Render's database **Backups** tab (Free databases expire after 30 days).
+- **Logical Off-Site Backups (`pg_dump`):** Run logical backups over TLS using your **External Database URL**:
+  ```bash
+  pg_dump "$DATABASE_URL" --format=custom --no-owner --no-acl -f trustvault-$(date +%F).dump
+  ```
+- **Secrets & Checkpoint Receipts Stored Outside the DB:** Keep `AUDIT_HMAC_KEY` and downloaded offline checkpoint receipts (`/audit/checkpoints/<id>/receipt`) in an external secret/artifact vault. A restored database cannot validate prior HMAC checkpoint receipts if `AUDIT_HMAC_KEY` changes.
+- **Non-Destructive Restore Drill (into a separate recovery database):**
+  1. Provision a **separate temporary PostgreSQL database** (never overwrite production directly).
+  2. Restore the dump using `pg_restore --no-owner --no-acl --dbname="$RESTORE_DATABASE_URL" trustvault-YYYY-MM-DD.dump`.
+  3. Boot a temporary instance pointing to `$RESTORE_DATABASE_URL` with the original `AUDIT_HMAC_KEY`, verify `GET /healthz` returns `200 {"status":"ok"}`, sign in as admin to confirm `/audit/integrity` reports `VALID`, and spot-check document SHA-256 verification before cutting over traffic or discarding the test DB.
 

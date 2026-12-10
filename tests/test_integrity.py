@@ -331,10 +331,13 @@ def test_postgres_upgrade_from_v3_backfills_bytea_fingerprints():
             c.execute(text("INSERT INTO users VALUES ('u1','o@x.io','h','user',0,NULL,'2026-01-01')"))
             c.execute(text("INSERT INTO documents (id,owner_id,filename,mime,size,content,created_at) "
                            "VALUES ('d1','u1','a.pdf','application/pdf',5,:b,'2026-01-01')"), {"b": b"hello"})
-        runner.run(e); runner.run(e)
+        runner.run(e, upto=4)
         with e.connect() as c:
             assert c.execute(text("SELECT sha256 FROM documents")).scalar() == hashlib.sha256(b"hello").hexdigest()
             assert c.execute(text("SELECT MAX(version) FROM schema_migrations")).scalar() == 4
+        runner.run(e); runner.run(e)
+        with e.connect() as c:
+            assert c.execute(text("SELECT MAX(version) FROM schema_migrations")).scalar() == 6
     finally:
         e.dispose()
         with root.connect() as c:
