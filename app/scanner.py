@@ -22,9 +22,9 @@ def _connect() -> socket.socket:
     return s
 
 
-def ping() -> tuple[bool, str]:
-    """Check whether ClamAV is enabled and responding to PING."""
-    if not config.clamav_enabled():
+def ping(force: bool = False) -> tuple[bool, str]:
+    """Check whether ClamAV is responding to PING (pass force=True before setting CLAMAV_ENABLED=true)."""
+    if not force and not config.clamav_enabled():
         return False, "disabled"
     try:
         with _connect() as s:

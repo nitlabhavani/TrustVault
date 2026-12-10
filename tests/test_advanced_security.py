@@ -282,15 +282,22 @@ def test_clamav_clean_infected_quarantine_and_fail_closed(alice, bob, mallory, m
     assert dl.status_code == 503
     assert alice.c.get(f"/documents/{failed_doc}/preview").status_code == 503
 
-    # 5) When scanner comes back, rescan transitions FAILED -> CLEAN
+    # 5) Pre-flight ping(force=True) works while CLAMAV_ENABLED=false; rescan transitions FAILED -> CLEAN
     port2, stop2, srv2 = _start_mock_clamd()
     try:
+        from app import scanner
         monkeypatch.setenv("CLAMAV_PORT", str(port2))
+        monkeypatch.setenv("CLAMAV_ENABLED", "false")
+        assert scanner.ping() == (False, "disabled")
+        assert scanner.ping(force=True) == (True, "PONG")
+        monkeypatch.setenv("CLAMAV_ENABLED", "true")
+        assert scanner.ping() == (True, "PONG")
         assert alice.c.post(f"/documents/{failed_doc}/rescan", data={"csrf": alice.csrf()}).status_code == 303
         assert alice.c.get(f"/documents/{failed_doc}/download").status_code == 200
     finally:
         stop2.set()
         srv2.close()
+    assert scanner.ping() == (False, "unreachable")
 
 
 # ================= 4. Security Notifications & WebSocket =================
