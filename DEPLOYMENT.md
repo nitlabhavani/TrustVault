@@ -90,6 +90,7 @@ In the Render Web Service **Environment** tab, configure the following variables
 | `OTP_RESEND_LIMIT` | Optional integer override (default `5` per 10 min). |
 | `CLAMAV_ENABLED` | Optional boolean (`false` by default). Set `true` only when a `clamd` daemon is running. |
 | `CLAMAV_HOST`, `CLAMAV_PORT`, `CLAMAV_SOCKET`, `CLAMAV_TIMEOUT` | Optional `clamd` connection settings (defaults: `127.0.0.1`, `3310`, empty socket, `10`s). |
+| `EMAIL_PROVIDER`, `BREVO_API_KEY`, `BREVO_FROM_EMAIL`, `BREVO_FROM_NAME` | Optional Brevo HTTPS transactional email settings (`EMAIL_PROVIDER=brevo`, `BREVO_FROM_NAME=TrustVault`); uses HTTPS (`443`), which works on Render Free web services. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, `SMTP_USE_TLS` | Optional outbound STARTTLS SMTP settings for Email 2FA (`587`, `true`; e.g., `smtp.gmail.com` with an App Password; `SMTP_USER`/`SMTP_FROM` are accepted as aliases). |
 
 ---
@@ -195,9 +196,11 @@ After the Render deploy finishes:
 - **Production (Render):** Render's Python runtime does not run `clamd` inside the same web container. To enable malware scanning in production, deploy a separate private ClamAV Docker service (for example from `clamav/clamav:stable` exposing TCP `3310` on Render's private network) and set `CLAMAV_ENABLED=true`, `CLAMAV_HOST=<private-service-host>`, `CLAMAV_PORT=3310`, `CLAMAV_TIMEOUT=15` (or `CLAMAV_SOCKET` when using a local Unix socket).
 - **Fail-closed guarantee:** When `CLAMAV_ENABLED=true`, uploads are blocked from preview/download unless `scan_status` reaches `CLEAN`. If `clamd` is unreachable, uploads are marked `FAILED` and blocked until scanned cleanly. When `CLAMAV_ENABLED=false`, TrustVault reports `Scanner off` rather than claiming files were scanned.
 
-### Email 2FA (SMTP)
-- Set `SMTP_HOST`, `SMTP_PORT` (`587` recommended), `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, and `SMTP_USE_TLS=true` in Render's **Environment** tab before users enable Email OTP 2FA in production (`SMTP_USER` and `SMTP_FROM` remain supported as fallback aliases).
+### Email 2FA (SMTP / Brevo)
+- **Brevo HTTPS API (recommended for Render Free tier):** Set `EMAIL_PROVIDER=brevo`, `BREVO_API_KEY`, `BREVO_FROM_EMAIL` (verified sender in Brevo), and `BREVO_FROM_NAME=TrustVault`. Because Brevo delivers via HTTPS port `443`, it is not affected by Render's Free-tier outbound SMTP port block.
+- **SMTP:** Set `SMTP_HOST`, `SMTP_PORT` (`587` recommended), `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`, and `SMTP_USE_TLS=true` in Render's **Environment** tab before users enable Email OTP 2FA in production (`SMTP_USER` and `SMTP_FROM` remain supported as fallback aliases).
 - For Gmail SMTP, use `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USE_TLS=true`, your Gmail address for `SMTP_USERNAME` and `SMTP_FROM_EMAIL`, and your generated Google **App Password** for `SMTP_PASSWORD`.
-- `app/mailer.py` connects using `smtplib.SMTP` with `STARTTLS` (`SMTP_USE_TLS=true`); implicit SMTPS (port `465`) is not supported.
+- `app/mailer.py` connects using `smtplib.SMTP` + `STARTTLS` (`SMTP_USE_TLS=true`, default port `587`) or `smtplib.SMTP_SSL` when `SMTP_PORT=465` and `SMTP_USE_TLS=true`.
+- **Important Render plan requirement:** Render blocks outbound SMTP ports (`25`, `465`, and `587`) on **Free** web services, which causes `TimeoutError`/`OSError` (`"Unable to deliver verification email."`) even when Gmail credentials are valid. A paid Render web instance (such as `starter` in `render.yaml`) is required for outbound SMTP on ports `587` or `465` (port `25` remains blocked on all plans).
 - In `ENV=development`/`test` with `SMTP_HOST` unset, OTP codes are stored in the in-memory `DEV_OUTBOX` (never written to application logs). In production (`ENV` unset), Email 2FA refuses setup/sending with HTTP `503` if `SMTP_HOST` is unset.
 

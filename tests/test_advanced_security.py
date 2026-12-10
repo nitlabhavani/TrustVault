@@ -364,7 +364,8 @@ def test_smtp_otp_delivery_gmail_starttls_setup_login_and_resend(monkeypatch):
         def ehlo(self):
             self.calls.append("ehlo")
 
-        def starttls(self):
+        def starttls(self, context=None):
+            assert context is not None
             self.calls.append("starttls")
 
         def login(self, user, password):
@@ -432,7 +433,7 @@ def test_smtp_legacy_env_aliases_and_safe_failure_handling(monkeypatch):
         def ehlo(self):
             pass
 
-        def starttls(self):
+        def starttls(self, context=None):
             pass
 
         def login(self, user, password):
@@ -482,6 +483,208 @@ def test_smtp_legacy_env_aliases_and_safe_failure_handling(monkeypatch):
     monkeypatch.setenv("SMTP_PORT", "not-a-port")
     with pytest.raises(mailer.MailDeliveryError, match="invalid"):
         mailer.send_otp("user@example.com", "654321")
+
+
+def test_smtp_port_465_ssl_whitespace_env_and_safe_error_logging(monkeypatch, caplog):
+    ssl_calls = []
+
+    class FakeSMTPSSL:
+        def __init__(self, host, port, timeout=10, context=None):
+            ssl_calls.append(("init", host, port, timeout, context is not None))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def ehlo(self):
+            ssl_calls.append(("ehlo",))
+
+        def starttls(self, context=None):
+            raise AssertionError("starttls must not be called on port 465 SMTP_SSL")
+
+        def login(self, user, password):
+            ssl_calls.append(("login", user, password))
+
+        def send_message(self, msg):
+            ssl_calls.append(("send", msg["From"], msg["To"]))
+
+    monkeypatch.setattr(smtplib, "SMTP_SSL", FakeSMTPSSL)
+    monkeypatch.setenv("SMTP_HOST", "smtp.gmail.com")
+    monkeypatch.setenv("SMTP_PORT", "465")
+    monkeypatch.setenv("SMTP_USERNAME", "ssl-user@gmail.com")
+    monkeypatch.setenv("SMTP_PASSWORD", "super-secret-ssl-pass")
+    monkeypatch.setenv("SMTP_FROM_EMAIL", "ssl-user@gmail.com")
+    monkeypatch.setenv("SMTP_USE_TLS", "true")
+
+    mailer.send_otp("target@example.com", "135790", purpose="enable_2fa")
+    assert ssl_calls == [
+        ("init", "smtp.gmail.com", 465, 10, True),
+        ("ehlo",),
+        ("login", "ssl-user@gmail.com", "super-secret-ssl-pass"),
+        ("send", "ssl-user@gmail.com", "target@example.com"),
+    ]
+
+    # Whitespace-only SMTP_PORT / SMTP_USERNAME / SMTP_FROM_EMAIL fall back cleanly
+    monkeypatch.setenv("SMTP_PORT", "   ")
+    monkeypatch.setenv("SMTP_USERNAME", "  ")
+    monkeypatch.setenv("SMTP_USER", "fallback@gmail.com")
+    monkeypatch.setenv("SMTP_FROM_EMAIL", "   ")
+    monkeypatch.delenv("SMTP_FROM", raising=False)
+    cfg = config.smtp_settings()
+    assert cfg["port"] == 587
+    assert cfg["user"] == "fallback@gmail.com"
+    assert cfg["sender"] == "fallback@gmail.com"
+
+    # Safe logging across stages: logs stage/host/port/code without leaking secrets, OTPs, or emails
+    class SendRefusedSMTP:
+        def __init__(self, host, port, timeout=10):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def ehlo(self):
+            pass
+
+        def starttls(self, context=None):
+            pass
+
+        def login(self, user, password):
+            pass
+
+        def send_message(self, msg):
+            raise smtplib.SMTPSenderRefused(550, b"5.7.1 Rejected for fallback@gmail.com", msg["From"])
+
+    monkeypatch.setattr(smtplib, "SMTP", SendRefusedSMTP)
+    with caplog.at_level("WARNING", logger="trustvault.mailer"):
+        with pytest.raises(mailer.MailDeliveryError, match="Unable to deliver verification email"):
+            mailer.send_otp("private-user@example.com", "864209", purpose="enable_2fa")
+
+    assert "stage=send" in caplog.text
+    assert "host=smtp.gmail.com" in caplog.text
+    assert "port=587" in caplog.text
+    assert "exc=SMTPSenderRefused" in caplog.text
+    assert "smtp_code=550" in caplog.text
+    assert "super-secret-ssl-pass" not in caplog.text
+    assert "864209" not in caplog.text
+    assert "private-user@example.com" not in caplog.text
+    assert "fallback@gmail.com" not in caplog.text
+
+
+def test_local_dotenv_loader_and_precedence(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# comment line\n"
+        "EMAIL_PROVIDER=brevo\n"
+        "BREVO_API_KEY=\n"
+        "BREVO_FROM_EMAIL='sender@example.com'\n"
+        'export BREVO_FROM_NAME="TrustVault Dev"\n'
+        "EXISTING_VAR=from-dotenv\n",
+        encoding="utf-8",
+    )
+    for k in ("EMAIL_PROVIDER", "BREVO_API_KEY", "BREVO_FROM_EMAIL", "BREVO_FROM_NAME"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("EXISTING_VAR", "from-shell")
+
+    assert config.load_local_env(env_file) is True
+    assert config.email_provider() == "brevo"
+    assert config.brevo_configured() is False  # empty placeholder does not count as active key
+    assert config.brevo_settings() == {
+        "api_key": "",
+        "sender_email": "sender@example.com",
+        "sender_name": "TrustVault Dev",
+    }
+    import os
+    assert os.environ["EXISTING_VAR"] == "from-shell"
+
+
+def test_brevo_email_delivery_and_safe_failure_handling(monkeypatch, caplog):
+    import io
+    import json
+    import urllib.error
+    import urllib.request
+
+    sent = []
+
+    class FakeResp:
+        status = 201
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def read(self):
+            return b'{"messageId":"<m1@brevo>"}'
+
+    def fake_urlopen(req, timeout=10, context=None):
+        sent.append((req.full_url, dict(req.header_items()), json.loads(req.data.decode("utf-8")), timeout, context is not None))
+        return FakeResp()
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setenv("EMAIL_PROVIDER", "brevo")
+    monkeypatch.setenv("BREVO_API_KEY", "xkeysib-test-secret-key")
+    monkeypatch.setenv("BREVO_FROM_EMAIL", "verified@example.com")
+    monkeypatch.setenv("BREVO_FROM_NAME", "TrustVault")
+    mailer.DEV_OUTBOX.clear()
+
+    u = make_user("brevo-ok")
+    r = u.c.post("/profile/2fa/start", data={"csrf": u.csrf(), "current_password": u.pw})
+    assert r.status_code == 200
+    assert len(mailer.DEV_OUTBOX) == 0
+    assert len(sent) == 1
+    url, headers, body, timeout, has_ctx = sent[0]
+    assert url == mailer.BREVO_API_URL and timeout == 10 and has_ctx is True
+    assert headers["Api-key"] == "xkeysib-test-secret-key"
+    assert body["sender"] == {"name": "TrustVault", "email": "verified@example.com"}
+    assert body["to"] == [{"email": u.email}]
+    otp = re.search(r"\b(\d{6})\b", body["textContent"]).group(1)
+
+    r2 = u.c.post("/profile/2fa/confirm", data={"csrf": u.csrf(), "otp": otp})
+    assert r2.status_code == 200 and "Two-factor authentication is now active" in r2.text
+
+    # Production with empty BREVO_API_KEY refuses sending without touching DEV_OUTBOX
+    monkeypatch.setenv("ENV", "production")
+    monkeypatch.setenv("BREVO_API_KEY", "")
+    assert config.email_configured() is False
+    with pytest.raises(mailer.MailDeliveryError, match="not configured"):
+        mailer.send_otp(u.email, "111222", purpose="login")
+
+    # Missing BREVO_FROM_EMAIL (and no SMTP_FROM fallback) fails cleanly
+    monkeypatch.setenv("BREVO_API_KEY", "xkeysib-test-secret-key")
+    monkeypatch.delenv("BREVO_FROM_EMAIL", raising=False)
+    monkeypatch.delenv("SMTP_FROM_EMAIL", raising=False)
+    monkeypatch.delenv("SMTP_FROM", raising=False)
+    with pytest.raises(mailer.MailDeliveryError, match="sender configuration is incomplete"):
+        mailer.send_otp(u.email, "111222", purpose="login")
+
+    # HTTP 401 and network failure log safely without exposing API key, OTP, or email
+    monkeypatch.setenv("BREVO_FROM_EMAIL", "verified@example.com")
+
+    def auth_err(req, timeout=10, context=None):
+        raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {}, io.BytesIO(b"invalid api key"))
+
+    monkeypatch.setattr(urllib.request, "urlopen", auth_err)
+    with caplog.at_level("WARNING", logger="trustvault.mailer"):
+        with pytest.raises(mailer.MailDeliveryError, match="authenticate"):
+            mailer.send_otp("secret-recipient@example.com", "998877", purpose="enable_2fa")
+    assert "status=401" in caplog.text
+    assert "xkeysib-test-secret-key" not in caplog.text
+    assert "998877" not in caplog.text
+    assert "secret-recipient@example.com" not in caplog.text
+
+    def net_err(req, timeout=10, context=None):
+        raise urllib.error.URLError("dns lookup failed")
+
+    monkeypatch.setattr(urllib.request, "urlopen", net_err)
+    with pytest.raises(mailer.MailDeliveryError, match="Unable to deliver verification email"):
+        mailer.send_otp("secret-recipient@example.com", "998877", purpose="login")
 
 
 def test_migration_v5_preserves_existing_data_and_audit_chain(tmp_path):

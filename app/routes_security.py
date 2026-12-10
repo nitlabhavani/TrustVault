@@ -108,7 +108,7 @@ def _profile_with_2fa(request, db, auth, status=200, **extra):
         previous_login=logins[1]["ts"] if len(logins) > 1 else None,
         total_logins=len(logins),
         remaining_codes=twofa.remaining_recovery_codes(db, u.id),
-        smtp_ready=config.smtp_configured() or config.is_dev(),
+        smtp_ready=config.email_configured() or config.is_dev(),
         **extra,
     )
 

@@ -1,5 +1,40 @@
 """Environment-driven settings. Production is the DEFAULT: you must opt in to development mode."""
 import os
+from pathlib import Path
+
+
+def _parse_dotenv_value(raw: str) -> str:
+    val = raw.strip()
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+        return val[1:-1]
+    return val
+
+
+def load_local_env(dotenv_path: Path | None = None, *, force: bool = False) -> bool:
+    """Load key=value pairs from a local .env file without overriding existing environment variables."""
+    is_default = dotenv_path is None
+    if is_default:
+        if not force and os.environ.get("ENV") == "test":
+            return False
+        dotenv_path = Path(__file__).resolve().parent.parent / ".env"
+    if not dotenv_path.is_file():
+        return False
+    for raw_line in dotenv_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        if "=" not in line:
+            continue
+        key, raw_val = line.split("=", 1)
+        key = key.strip()
+        if key:
+            os.environ.setdefault(key, _parse_dotenv_value(raw_val))
+    return True
+
+
+load_local_env()
 
 MAX_UPLOAD = 10 * 1024 * 1024
 MAX_FORM_BODY = 64 * 1024        # every non-upload POST
@@ -50,23 +85,57 @@ def clamav_timeout() -> float:
     return float(os.environ.get("CLAMAV_TIMEOUT") or "10")
 
 
+def email_provider() -> str:
+    return (os.environ.get("EMAIL_PROVIDER") or "").strip().lower() or "smtp"
+
+
+def brevo_settings() -> dict:
+    sender_email = (
+        (os.environ.get("BREVO_FROM_EMAIL") or "").strip()
+        or (os.environ.get("SMTP_FROM_EMAIL") or "").strip()
+        or (os.environ.get("SMTP_FROM") or "").strip()
+    )
+    sender_name = (os.environ.get("BREVO_FROM_NAME") or "").strip() or "TrustVault"
+    return {
+        "api_key": (os.environ.get("BREVO_API_KEY") or "").strip(),
+        "sender_email": sender_email,
+        "sender_name": sender_name,
+    }
+
+
+def brevo_configured() -> bool:
+    return bool(brevo_settings()["api_key"])
+
+
+def email_configured() -> bool:
+    provider = email_provider()
+    if provider == "brevo":
+        return brevo_configured()
+    if provider == "smtp":
+        return smtp_configured()
+    return False
+
+
 def smtp_configured() -> bool:
     return bool((os.environ.get("SMTP_HOST") or "").strip())
 
 
 def smtp_settings() -> dict:
-    raw_port = (os.environ.get("SMTP_PORT") or "587").strip()
+    raw_port = (os.environ.get("SMTP_PORT") or "").strip() or "587"
     try:
         port = int(raw_port)
     except ValueError:
         port = 0
-    user = (os.environ.get("SMTP_USERNAME") or os.environ.get("SMTP_USER") or "").strip()
+    user = (
+        (os.environ.get("SMTP_USERNAME") or "").strip()
+        or (os.environ.get("SMTP_USER") or "").strip()
+    )
     sender = (
-        os.environ.get("SMTP_FROM_EMAIL")
-        or os.environ.get("SMTP_FROM")
+        (os.environ.get("SMTP_FROM_EMAIL") or "").strip()
+        or (os.environ.get("SMTP_FROM") or "").strip()
         or user
         or "no-reply@trustvault.local"
-    ).strip()
+    )
     return {
         "host": (os.environ.get("SMTP_HOST") or "").strip(),
         "port": port,

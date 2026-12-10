@@ -1,6 +1,7 @@
 import os
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
+from . import config  # noqa: F401  (loads local .env before reading DATABASE_URL)
 
 def normalize_db_url(raw: str) -> str:
     """Normalise Postgres URL schemes (postgres://, postgresql://) to postgresql+psycopg2://."""

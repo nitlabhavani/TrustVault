@@ -207,8 +207,9 @@ Indexes: `grants(user_id)`, `documents(owner_id)`, `audit_log(document_id)`, `au
 
 ## Configuration
 
-Settings come from environment variables. The app does **not** read `.env` files; load them yourself
-(`set -a; source .env; set +a`). A template is in [`.env.example`](.env.example). Never commit real values.
+Settings come from environment variables; for local development, `app/config.py` also reads a root `.env` file
+using `setdefault` (shell and server environment variables always take precedence). A template is in
+[`.env.example`](.env.example). Never commit real values.
 
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
@@ -230,6 +231,8 @@ Settings come from environment variables. The app does **not** read `.env` files
 | `CLAMAV_PORT` | no | `3310` | ClamAV `clamd` TCP port |
 | `CLAMAV_SOCKET` | no | empty | Optional ClamAV Unix socket path (overrides TCP when set) |
 | `CLAMAV_TIMEOUT` | no | `10` | ClamAV socket timeout in seconds |
+| `EMAIL_PROVIDER` | no | `smtp` | Email 2FA transport (`smtp` or `brevo` for Brevo HTTPS API) |
+| `BREVO_API_KEY`, `BREVO_FROM_EMAIL`, `BREVO_FROM_NAME` | no | empty / empty / `TrustVault` | Brevo transactional email API settings when `EMAIL_PROVIDER=brevo` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME` (or `SMTP_USER`), `SMTP_PASSWORD`, `SMTP_FROM_EMAIL` (or `SMTP_FROM`), `SMTP_USE_TLS` | no | empty / `587` / `true` | Outbound STARTTLS SMTP settings for email 2FA OTP delivery (e.g. `smtp.gmail.com` on port `587`) |
 
 Fixed in `app/config.py`: sessions last 8 hours or 30 minutes idle; 5 wrong passwords lock an account for 15 minutes;
@@ -374,7 +377,7 @@ app/            application code (see Architecture); templates/ and static/ (CSS
 migrations/     versioned migration runner
 scripts/        db_roles.sql (restricted DB role), smoke_walkthrough.py (black-box check of any running server),
                 check_docs.py (verifies the documents against the code)
-tests/          conftest.py + 8 test files, 194 test cases
+tests/          conftest.py + 8 test files, 197 test cases
 docs/           screenshots (from a seeded demo database, not real data)
 TESTING.md  THREATS.md  PROMPTS.md  README.md  .env.example  Procfile  requirements*.txt
 ```
