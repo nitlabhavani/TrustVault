@@ -1,6 +1,7 @@
 """Advanced security control tests: Email 2FA + recovery codes, login monitoring, ClamAV malware scanning,
 real-time notifications + WebSocket auth, and v4 -> v5 additive migration."""
 import re
+import smtplib
 import socket
 import struct
 import threading
@@ -342,6 +343,145 @@ def test_production_2fa_requires_smtp_and_disables_dev_outbox(alice, monkeypatch
     r = alice.c.post("/profile/2fa/start", data={"csrf": alice.csrf(), "current_password": alice.pw})
     assert r.status_code == 503 and "Email delivery is not configured" in r.text
     assert len(mailer.DEV_OUTBOX) == 0
+
+
+def test_smtp_otp_delivery_gmail_starttls_setup_login_and_resend(monkeypatch):
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout=10):
+            self.host = host
+            self.port = port
+            self.timeout = timeout
+            self.calls = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def ehlo(self):
+            self.calls.append("ehlo")
+
+        def starttls(self):
+            self.calls.append("starttls")
+
+        def login(self, user, password):
+            self.calls.append(("login", user, password))
+
+        def send_message(self, msg):
+            sent.append((self.host, self.port, list(self.calls), msg))
+
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+    monkeypatch.setenv("SMTP_HOST", "smtp.gmail.com")
+    monkeypatch.setenv("SMTP_PORT", "587")
+    monkeypatch.setenv("SMTP_USERNAME", "sender@gmail.com")
+    monkeypatch.setenv("SMTP_PASSWORD", "test-app-password-secret")
+    monkeypatch.setenv("SMTP_FROM_EMAIL", "sender@gmail.com")
+    monkeypatch.setenv("SMTP_USE_TLS", "true")
+    mailer.DEV_OUTBOX.clear()
+
+    u = make_user("smtp-ok")
+    r = u.c.post("/profile/2fa/start", data={"csrf": u.csrf(), "current_password": u.pw})
+    assert r.status_code == 200
+    assert len(mailer.DEV_OUTBOX) == 0
+    assert len(sent) == 1
+    host, port, calls, msg = sent[-1]
+    assert (host, port) == ("smtp.gmail.com", 587)
+    assert calls == ["ehlo", "starttls", "ehlo", ("login", "sender@gmail.com", "test-app-password-secret")]
+    assert msg["From"] == "sender@gmail.com"
+    assert msg["To"] == u.email
+    setup_otp = re.search(r"\b(\d{6})\b", msg.get_content()).group(1)
+
+    r2 = u.c.post("/profile/2fa/confirm", data={"csrf": u.csrf(), "otp": setup_otp})
+    assert r2.status_code == 200 and "Two-factor authentication is now active" in r2.text
+
+    c = Client(u.email, u.pw)
+    lr = c.raw_login()
+    assert lr.status_code == 303 and lr.headers["location"] == "/login/verify"
+    assert len(sent) == 2
+    login_otp = re.search(r"\b(\d{6})\b", sent[-1][3].get_content()).group(1)
+
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE otp_challenges SET last_sent_at=:t WHERE user_id=:u AND purpose='login' AND consumed_at IS NULL"),
+                     {"t": now() - timedelta(seconds=120), "u": user_id(u.email)})
+    res = c.c.post("/login/verify/resend", data={"csrf": c.pre_csrf("/login/verify")})
+    assert res.status_code == 303 and res.headers["location"] == "/login/verify?sent=1"
+    assert len(sent) == 3
+    resend_otp = re.search(r"\b(\d{6})\b", sent[-1][3].get_content()).group(1)
+    assert resend_otp != login_otp
+
+    ok = c.c.post("/login/verify", data={"csrf": c.pre_csrf("/login/verify"), "code": resend_otp})
+    assert ok.status_code == 303 and ok.headers["location"] == "/"
+
+
+def test_smtp_legacy_env_aliases_and_safe_failure_handling(monkeypatch):
+    captured = []
+
+    class AliasSMTP:
+        def __init__(self, host, port, timeout=10):
+            captured.append((host, port))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def ehlo(self):
+            pass
+
+        def starttls(self):
+            pass
+
+        def login(self, user, password):
+            captured.append((user, password))
+
+        def send_message(self, msg):
+            captured.append(msg["From"])
+
+    monkeypatch.setattr(smtplib, "SMTP", AliasSMTP)
+    monkeypatch.delenv("SMTP_USERNAME", raising=False)
+    monkeypatch.delenv("SMTP_FROM_EMAIL", raising=False)
+    monkeypatch.setenv("SMTP_HOST", "smtp.legacy.test")
+    monkeypatch.setenv("SMTP_PORT", "2525")
+    monkeypatch.setenv("SMTP_USER", "legacy-user")
+    monkeypatch.setenv("SMTP_PASSWORD", "super-secret-smtp-pass")
+    monkeypatch.setenv("SMTP_FROM", "legacy@example.com")
+    monkeypatch.setenv("SMTP_USE_TLS", "true")
+
+    mailer.send_otp("user@example.com", "654321", purpose="login")
+    assert captured == [("smtp.legacy.test", 2525), ("legacy-user", "super-secret-smtp-pass"), "legacy@example.com"]
+
+    u = make_user("smtp-fail")
+
+    class AuthFailSMTP(AliasSMTP):
+        def login(self, user, password):
+            raise smtplib.SMTPAuthenticationError(535, b"5.7.8 Authentication failed for super-secret-smtp-pass")
+
+    monkeypatch.setattr(smtplib, "SMTP", AuthFailSMTP)
+    r_auth = u.c.post("/profile/2fa/start", data={"csrf": u.csrf(), "current_password": u.pw})
+    assert r_auth.status_code == 503
+    assert "Unable to authenticate with the verification email server." in r_auth.text
+    assert "super-secret-smtp-pass" not in r_auth.text and "535" not in r_auth.text
+
+    def conn_timeout(*args, **kwargs):
+        raise TimeoutError("timed out connecting to smtp")
+
+    monkeypatch.setattr(smtplib, "SMTP", conn_timeout)
+    r_conn = u.c.post("/profile/2fa/start", data={"csrf": u.csrf(), "current_password": u.pw})
+    assert r_conn.status_code == 503
+    assert "Unable to deliver verification email." in r_conn.text
+    assert "super-secret-smtp-pass" not in r_conn.text
+
+    # Incomplete credentials or invalid port fail closed cleanly
+    monkeypatch.delenv("SMTP_USER", raising=False)
+    with pytest.raises(mailer.MailDeliveryError, match="incomplete"):
+        mailer.send_otp("user@example.com", "654321")
+    monkeypatch.setenv("SMTP_PORT", "not-a-port")
+    with pytest.raises(mailer.MailDeliveryError, match="invalid"):
+        mailer.send_otp("user@example.com", "654321")
 
 
 def test_migration_v5_preserves_existing_data_and_audit_chain(tmp_path):

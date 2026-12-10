@@ -28,6 +28,11 @@ def send_otp(recipient: str, otp: str, *, purpose: str = "login") -> None:
         raise MailDeliveryError("Email delivery is not configured on this server.")
 
     cfg = config.smtp_settings()
+    if cfg["port"] <= 0 or cfg["port"] > 65535:
+        raise MailDeliveryError("Email service configuration is invalid.")
+    if bool(cfg["user"]) != bool(cfg["password"]):
+        raise MailDeliveryError("Email authentication configuration is incomplete.")
+
     msg = EmailMessage()
     msg["Subject"] = subject
     msg["From"] = cfg["sender"]
@@ -35,10 +40,14 @@ def send_otp(recipient: str, otp: str, *, purpose: str = "login") -> None:
     msg.set_content(body)
     try:
         with smtplib.SMTP(cfg["host"], cfg["port"], timeout=10) as smtp:
+            smtp.ehlo()
             if cfg["use_tls"]:
                 smtp.starttls()
+                smtp.ehlo()
             if cfg["user"]:
                 smtp.login(cfg["user"], cfg["password"])
             smtp.send_message(msg)
-    except Exception as exc:
+    except smtplib.SMTPAuthenticationError as exc:
+        raise MailDeliveryError("Unable to authenticate with the verification email server.") from exc
+    except (smtplib.SMTPException, OSError) as exc:
         raise MailDeliveryError("Unable to deliver verification email.") from exc

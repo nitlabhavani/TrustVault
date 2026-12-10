@@ -55,12 +55,24 @@ def smtp_configured() -> bool:
 
 
 def smtp_settings() -> dict:
+    raw_port = (os.environ.get("SMTP_PORT") or "587").strip()
+    try:
+        port = int(raw_port)
+    except ValueError:
+        port = 0
+    user = (os.environ.get("SMTP_USERNAME") or os.environ.get("SMTP_USER") or "").strip()
+    sender = (
+        os.environ.get("SMTP_FROM_EMAIL")
+        or os.environ.get("SMTP_FROM")
+        or user
+        or "no-reply@trustvault.local"
+    ).strip()
     return {
         "host": (os.environ.get("SMTP_HOST") or "").strip(),
-        "port": int(os.environ.get("SMTP_PORT") or "587"),
-        "user": (os.environ.get("SMTP_USER") or "").strip(),
+        "port": port,
+        "user": user,
         "password": os.environ.get("SMTP_PASSWORD") or "",
-        "sender": (os.environ.get("SMTP_FROM") or "no-reply@trustvault.local").strip(),
+        "sender": sender,
         "use_tls": os.environ.get("SMTP_USE_TLS", "true").strip().lower() in ("1", "true", "yes", "on"),
     }
 
